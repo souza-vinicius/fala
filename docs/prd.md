@@ -1,14 +1,14 @@
-# Fala
+# Fala!
 
 ## Resumo
 
-O Fala é um ditado para macOS que roda no próprio Mac. A pessoa fala e o texto entra no campo em que ela já está. O mesmo texto vira um recorte na bandeja, visível no notch e no Dock, para colar de novo. O modelo é Gemma 4 e o áudio não sai da máquina.
+O Fala! é um ditado para macOS que roda no próprio Mac. A pessoa fala e o texto entra no campo em que ela já está. O mesmo texto vira um recorte na bandeja, visível no notch e no Dock, para colar de novo. O modelo é Gemma 4 e o áudio não sai da máquina.
 
 ## Contexto
 
 O Wispr Flow já faz o gesto de falar e ter texto no campo ativo, em qualquer aplicativo. A [página de recursos do Wispr Flow](https://wisprflow.ai/features) descreve pontuação, retirada de vícios de fala e atalhos de voz que colam um texto salvo antes. O [artigo sobre começar a ditar](https://docs.wisprflow.ai/articles/6409258247-starting-your-first-dictation) descreve o uso breve da área de transferência no Mac para inserir o texto, com tentativa de devolver a cópia anterior.
 
-O Fala cobre esse gesto do dia a dia, com duas diferenças pedidas. O modelo fica no aparelho. Os trechos falados ficam numa bandeja temporária, e continuam lá quando a área de transferência volta ao que era.
+O Fala! cobre esse gesto do dia a dia, com duas diferenças pedidas. O modelo fica no aparelho. Os trechos falados ficam numa bandeja temporária, e continuam lá quando a área de transferência volta ao que era.
 
 ## Problema e quem usa
 
@@ -25,7 +25,7 @@ A primeira versão é para uma pessoa, no próprio Mac. Sem equipe e sem conta. 
 
 O tempo de Escrevendo ainda não foi medido. A primeira versão precisa mostrar esse estado. O número de segundos entra quando houver um build para cronometrar, do fim da fala até o texto no campo.
 
-## O que o Fala faz
+## O que o Fala! faz
 
 A pessoa coloca o cursor num campo. Começa a tomada pelo atalho ou pelo controle do notch. Fala. Encerra a tomada. O notch mostra Ouvindo e depois Escrevendo. O texto entra no campo, a tomada termina entregue, e o recorte sobe ao topo da bandeja.
 
@@ -35,7 +35,7 @@ Esc cancela a tomada enquanto ela está Ouvindo ou Escrevendo. Nada é escrito e
 
 Existe uma tomada por vez. Enquanto uma tomada está Escrevendo, o atalho não começa outra e o notch não cola recorte.
 
-Em campo de senha o atalho não começa a tomada. O notch diz que o Fala não dita ali. A regra vale para o campo que o macOS reconhece como senha. Um campo de senha de página web que não se declara assim fica fora dessa garantia.
+Em campo de senha o atalho não começa a tomada. O notch diz que o Fala! não dita ali. A regra vale para o campo que o macOS reconhece como senha. Um campo de senha de página web que não se declara assim fica fora dessa garantia.
 
 O atalho padrão é a Option direita. A mesma tecla aceita toque e segura. No toque, um aperto começa e o próximo termina. Na segura, a pessoa mantém a tecla apertada enquanto fala e solta para encerrar. Soltar cedo deixa a tomada Ouvindo. A pessoa pode trocar a tecla. Os dois modos vão com ela.
 
@@ -67,11 +67,11 @@ Colar de novo.
 
 Achar um recorte mais antigo.
 
-1. A pessoa clica no ícone do Fala no Dock.
+1. A pessoa clica no ícone do Fala! no Dock.
 2. Escolhe um recorte na janela da bandeja e copia.
 3. Volta ao campo e cola com Cmd+V.
 
-Antes da primeira tomada, o Fala explica cada permissão com as próprias palavras e leva a pessoa até ela. O microfone é um pedido do sistema. A acessibilidade e o monitoramento de entrada são interruptores nos Ajustes do Sistema, e a tela do Fala abre o painel certo. Sem microfone, sem acessibilidade ou sem monitoramento de entrada, o atalho padrão não começa a tomada. O controle do notch ainda pede microfone e acessibilidade.
+Antes da primeira tomada, o Fala! explica cada permissão com as próprias palavras e leva a pessoa até ela. O microfone é um pedido do sistema. A acessibilidade e o monitoramento de entrada são interruptores nos Ajustes do Sistema, e a tela do Fala! abre o painel certo. Sem microfone, sem acessibilidade ou sem monitoramento de entrada, o atalho padrão não começa a tomada. O controle do notch ainda pede microfone e acessibilidade.
 
 Sem o modelo no disco, a primeira tela é o download. Se o download parar, a tela diz que falhou e oferece tentar de novo. Sem o arquivo completo, não há tomada.
 
@@ -81,10 +81,10 @@ Sem o modelo no disco, a primeira tela é o download. Se o download parar, a tel
 - Toda tomada termina entregue, guardada ou descartada. Entregue põe o texto no campo que estava ativo no começo e cria o recorte. Guardada cria o recorte sem escrever em campo nenhum, e o aviso diz que o texto não entrou no campo. Descartada não cria recorte e não escreve nada. Em campo que o macOS reconhece como senha não há tomada.
 - O texto que entra no campo e no recorte é a fala inteira da tomada, sem marcas de controle do modelo e sem corte no meio.
 - Depois de uma tomada, ou de uma cola pelo notch, a área de transferência tem o mesmo conteúdo de antes, seja texto, arquivo ou imagem. Se a pessoa copiar outra coisa nesse intervalo, a cópia nova permanece. Só o botão de copiar da janela da bandeja substitui o conteúdo.
-- O notch mostra os três recortes mais recentes e cola qualquer um deles no campo ativo. A janela da bandeja, aberta pelo Dock, lista todos os recortes, copia e apaga. Um recorte some 24 horas depois de nascer, mesmo com o Fala fechado, ou quando a bandeja passa de 30 recortes. Sai o mais antigo. Colar de novo não muda o prazo nem a ordem. A pessoa pode apagar um antes. Um recorte que some sai também do disco.
+- O notch mostra os três recortes mais recentes e cola qualquer um deles no campo ativo. A janela da bandeja, aberta pelo Dock, lista todos os recortes, copia e apaga. Um recorte some 24 horas depois de nascer, mesmo com o Fala! fechado, ou quando a bandeja passa de 30 recortes. Sai o mais antigo. Colar de novo não muda o prazo nem a ordem. A pessoa pode apagar um antes. Um recorte que some sai também do disco.
 - O áudio fica só na memória e é descartado quando a tomada termina, em qualquer dos três finais. Os recortes ficam no disco local deste usuário, fora do iCloud e do backup do Time Machine. Durante um empréstimo da área de transferência, outro aplicativo que observa a área pode ver o texto.
 - O modelo é um Gemma 4 com áudio, no aparelho. O alvo mínimo é um Mac Apple Silicon com 16 GB de memória unificada. A interface está em português do Brasil.
-- A única conexão de rede do Fala é o download do modelo, quando a pessoa pede. Sem telemetria, sem relatório de falha enviado e sem busca de atualização. O código é público. A instalação é por download ou pelo código. Não há pacote na Mac App Store. O atalho padrão pede microfone, acessibilidade e monitoramento de entrada.
+- A única conexão de rede do Fala! é o download do modelo, quando a pessoa pede. Sem telemetria, sem relatório de falha enviado e sem busca de atualização. O código é público. A instalação é por download ou pelo código. Não há pacote na Mac App Store. O atalho padrão pede microfone, acessibilidade e monitoramento de entrada.
 
 ## Fora de escopo
 
@@ -92,17 +92,17 @@ Sem o modelo no disco, a primeira tela é o download. Se o download parar, a tel
 - Conta, login, sincronização e recortes compartilhados.
 - Tom de voz diferente por aplicativo.
 - Atalho de voz que expande um texto salvo antes.
-- Editor de texto dentro do Fala, texto com negrito ou link, e dicionário de nomes.
+- Editor de texto dentro do Fala!, texto com negrito ou link, e dicionário de nomes.
 - Modelo na nuvem, Mac Intel, e arquivo permanente do que foi falado.
 - Atualização automática do aplicativo.
 - Instalação pela Mac App Store.
 
 ## Perguntas abertas
 
-- Como juntar uma fala maior que 30 segundos num único texto, e se esse texto presta para um e-mail. A documentação de áudio do Gemma 4 limita cada trecho a 30 segundos. No Fala isso não foi medido.
+- Como juntar uma fala maior que 30 segundos num único texto, e se esse texto presta para um e-mail. A documentação de áudio do Gemma 4 limita cada trecho a 30 segundos. No Fala! isso não foi medido.
 - Quão bem o Gemma 4 acerta português do Brasil, com termos em inglês no meio, se pontua o texto, e se tira vícios de fala sem apagar uma palavra que a pessoa quis dizer. Nada disso foi medido. A amostra de transcrição da página de áudio do Gemma sai sem pontuação. O guia oficial do modelo mostra Python, e um caminho dentro do app nativo não foi provado.
 - Qual arquivo de modelo Gemma 4 cabe num Mac de 16 GB e ainda termina uma tomada curta enquanto a pessoa espera. A família está decidida. O arquivo, não.
-- Se o modelo fica carregado enquanto o Fala está aberto, ou só depois da primeira tomada, e quando sai da memória. Um projeto de terceiros relata cerca de 12 segundos para carregar o E4B. Esse número não foi medido aqui.
+- Se o modelo fica carregado enquanto o Fala! está aberto, ou só depois da primeira tomada, e quando sai da memória. Um projeto de terceiros relata cerca de 12 segundos para carregar o E4B. Esse número não foi medido aqui.
 - O macOS não oferece uma API pública para desenhar dentro do notch. Se esse desenho for frágil, a barra de menus cumpre o mesmo papel. O requisito é o controle no alto da tela, mais a janela no Dock.
 - Quanto tempo um aperto precisa durar para ser segura, e não toque. O PRD descreve o gesto. O limiar em milissegundos fica para o build.
 

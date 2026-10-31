@@ -1,4 +1,4 @@
-# Fala
+# Fala!
 
 Ditado no Mac, com o modelo no aparelho. A pessoa fala e o texto entra no campo ativo. O mesmo texto fica um tempo na bandeja, no notch e no Dock.
 

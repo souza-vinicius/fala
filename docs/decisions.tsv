@@ -17,7 +17,7 @@ ts	phase	decision	why	evidence	result
 2026-10-31T11:54:25Z	check	O script deixou de travar 24 horas e 30 recortes	Esses números têm confiança média. Travá-los no script contraria o PRD	scripts/check-foundation.sh	números só no PRD
 2026-10-31T12:29:04Z	start	Revisão da base pedida pela pessoa	Segunda volta sobre os mesmos arquivos, nesta conversa	agente 4ecb7970 com revisor 86ee2bec	linhas anteriores são da primeira volta desta conversa
 2026-10-31T12:29:04Z	prd	Tomada guardada não mexe na área de transferência	Não há instante para devolver a cópia depois de um Cmd+V manual	docs/prd.md, docs/adr/0002-bandeja-e-area-de-transferencia.md	substitui o texto deixado na área sem campo
-2026-10-31T12:29:04Z	prd	O notch cola e a janela do Dock copia e apaga	Clicar no Dock ativa o Fala e tira o foco do campo	docs/prd.md	escrito
+2026-10-31T12:29:04Z	prd	O notch cola e a janela do Dock copia e apaga	Clicar no Dock ativa o Fala! e tira o foco do campo	docs/prd.md	escrito
 2026-10-31T12:29:04Z	prd	O destino é o campo ativo no começo da tomada	Texto no campo errado é pior que texto nenhum	docs/prd.md, docs/diretrizes.md	foco mudou leva a guardada
 2026-10-31T12:29:04Z	glossary	Novo fim da tomada, Descartada, e Guardada passa a ser estado da tomada	Cancelamento, áudio vazio e falha do modelo não tinham fim. Guardado era do recorte num arquivo e da tomada no outro	GLOSSARY.md, AGENTS.md	estados alinhados
 2026-10-31T12:29:04Z	prd	Áudio só na memória, sem telemetria e sem busca de atualização	A promessa de privacidade era mais larga que os requisitos	docs/prd.md	escrito
@@ -37,3 +37,6 @@ ts	phase	decision	why	evidence	result
 2026-10-31T12:51:11Z	memoria	Sete memórias no Mem0 com user_id fala: quatro decisões, uma armadilha, dois fatos de ambiente	Uma sessão nova precisa delas sem reler a conversa. Números do PRD ficaram fora para não haver duas fontes	mem0 get_memories user_id=fala, count 7	gravado
 2026-10-31T12:51:11Z	memoria	AGENTS.md manda buscar no Mem0 ao começar e gravar ao terminar	Pedido do dono para o fluxo ser automático. O script confere que a seção existe	AGENTS.md, scripts/check-foundation.sh	escrito
 2026-10-31T12:55:22Z	git	Os commits deste repositório usam Vinicius Pereira de Souza e vinnyx14@gmail.com	Pedido do dono. O script recusa outro autor	AGENTS.md, scripts/check-foundation.sh	aceito
+2026-10-31T21:45:00Z	glossary	O nome do aplicativo é Fala!	Pedido da pessoa. Fala sem o ponto de exclamação deixa de ser o nome	GLOSSARY.md	nome nos documentos
+2026-10-31T22:15:00Z	adr	Um dono privado da tomada e a bandeja como única lista	O shell não sequencia o modelo nem a escrita. A prova do Gemma preenche portas e não reescreve a tomada	docs/arquitetura.md, docs/arquitetura-racional.md	esboço aceito, sem stack
+2026-10-31T22:35:00Z	adr	A implementação começa pela prova nativa do Gemma	A prova escolhe a stack. O app espera o registro. As costuras abertas não entram no cronograma	docs/plano.md	ordem escrita

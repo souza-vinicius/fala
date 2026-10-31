@@ -54,7 +54,7 @@ headings=(
   "## Contexto"
   "## Problema e quem usa"
   "## Objetivos"
-  "## O que o Fala faz"
+  "## O que o Fala! faz"
   "## Experiência"
   "## Requisitos"
   "## Fora de escopo"

@@ -2,7 +2,7 @@
 
 Status: accepted
 
-O Fala é um projeto de código aberto. A pessoa instala por um download ou compilando o código. Não há instalação pela Mac App Store.
+O Fala! é um projeto de código aberto. A pessoa instala por um download ou compilando o código. Não há instalação pela Mac App Store.
 
 ## Opções consideradas
 
