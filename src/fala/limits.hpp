@@ -2,26 +2,28 @@
 
 #include "fala/types.hpp"
 
+#include <chrono>
 #include <cstddef>
-#include <string>
 
 namespace fala {
 
+// Os números que a pessoa lê estão no PRD.
+// A conferência do repositório falha se este arquivo divergir.
+inline constexpr auto kPrazoHours = 24;
+inline constexpr auto kTetoClips = 30;
+inline constexpr auto kCardClips = 3;
+inline constexpr auto kShowRemainingSeconds = 25;
+inline constexpr auto kCeilingSeconds = 30;
+inline constexpr auto kHoldMilliseconds = 300;
+
 class Limits {
  public:
-  static Limits read(const std::string& path);
-  Duration prazo() const { return prazo_; }
-  std::size_t teto() const { return teto_; }
-  std::size_t card() const { return card_; }
-  Duration show_remaining() const { return show_remaining_; }
-  Duration ceiling() const { return ceiling_; }
-
- private:
-  Duration prazo_{};
-  std::size_t teto_ = 0;
-  std::size_t card_ = 0;
-  Duration show_remaining_{};
-  Duration ceiling_{};
+  Duration prazo() const { return std::chrono::hours(kPrazoHours); }
+  std::size_t teto() const { return static_cast<std::size_t>(kTetoClips); }
+  std::size_t card() const { return static_cast<std::size_t>(kCardClips); }
+  Duration show_remaining() const { return std::chrono::seconds(kShowRemainingSeconds); }
+  Duration ceiling() const { return std::chrono::seconds(kCeilingSeconds); }
+  Duration hold() const { return std::chrono::milliseconds(kHoldMilliseconds); }
 };
 
 }  // namespace fala

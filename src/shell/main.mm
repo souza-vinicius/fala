@@ -76,7 +76,7 @@ std::filesystem::path executable_path() {
 std::filesystem::path repo_root() {
   auto dir = executable_path().parent_path();
   for (int step = 0; step < 8 && !dir.empty(); ++step) {
-    if (std::filesystem::exists(dir / "docs" / "prd.md")) {
+    if (std::filesystem::exists(dir / "AGENTS.md")) {
       return dir;
     }
     dir = dir.parent_path();
@@ -1108,17 +1108,9 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   bandeja.releasedWhenClosed = NO;
   bandeja.contentMinSize = NSMakeSize(474, 280);
   const auto root = repo_root();
-  const auto resources = executable_path().parent_path().parent_path() / "Resources";
-  std::filesystem::path limits_home;
   if (!root.empty()) {
-    limits_home = root;
-  } else if (std::filesystem::exists(resources / "docs" / "prd.md")) {
-    limits_home = resources;
+    std::filesystem::current_path(root);
   }
-  if (limits_home.empty()) {
-    return;
-  }
-  std::filesystem::current_path(limits_home);
   const auto home = std::filesystem::path(NSHomeDirectory().UTF8String);
   std::filesystem::path models = home / "Library/Application Support/Fala/modelo";
   if (!root.empty() && std::filesystem::exists(root / "proof" / "models")) {

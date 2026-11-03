@@ -507,7 +507,7 @@ void check_ceiling() {
   auto host = open_host();
   show_host(host, "empty");
   CHECK(wait_front(host.pid));
-  const auto limits = fala::Limits::read("docs/prd.md");
+  const fala::Limits limits;
   bench.surfaces.top().gesture(fala::Source::notch(), fala::Edge::down, kT0);
   const auto tray = fala::window_view(bench.surfaces.window(), kT0 + limits.ceiling());
   CHECK(tray.rows.size() == 1);
@@ -521,7 +521,7 @@ void check_ceiling() {
 void check_prazo_closed() {
   const auto dir = std::filesystem::temp_directory_path() / "fala-etapa5-prazo";
   std::filesystem::remove_all(dir);
-  const auto limits = fala::Limits::read("docs/prd.md");
+  const fala::Limits limits;
   const auto born = kT0 - limits.prazo() - std::chrono::milliseconds(20);
   {
     Bench bench(dir);

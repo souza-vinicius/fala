@@ -4,7 +4,7 @@ SIGN_ID := $(shell security find-identity -p codesigning -v | awk -F'"' '/Develo
 ifeq ($(strip $(SIGN_ID)),)
 SIGN_ID := -
 endif
-SRC := src/fala/limits.cpp src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
+SRC := src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/ports/disk.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp
 PORT_CXX := src/ports/disk.cpp src/ports/mic.cpp src/ports/permissions.cpp src/ports/models.cpp \
@@ -19,18 +19,16 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 
 app: Fala.app/Contents/MacOS/Fala
 
-Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist docs/prd.md tests/libfala_memory_audio.dylib \
-	$(PORT_CXX) $(PORT_MM) src/fala/limits.cpp src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
+Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist tests/libfala_memory_audio.dylib \
+	$(PORT_CXX) $(PORT_MM) src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp
 	mkdir -p Fala.app/Contents/MacOS
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o Fala.app/Contents/MacOS/Fala src/shell/main.mm \
-		src/fala/limits.cpp src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
+		src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS)
 	cp src/shell/Info.plist Fala.app/Contents/Info.plist
-	mkdir -p Fala.app/Contents/Resources/docs
-	cp docs/prd.md Fala.app/Contents/Resources/docs/prd.md
 	cp tests/libfala_memory_audio.dylib Fala.app/Contents/MacOS/libfala_memory_audio.dylib
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none Fala.app/Contents/MacOS/libfala_memory_audio.dylib
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none Fala.app
@@ -57,11 +55,11 @@ tests/activate_pid: tests/activate_pid.mm tests/focus.mm
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/activate_pid.mm tests/focus.mm -framework AppKit
 
 tests/take_machine: tests/take_machine.cpp tests/focus.mm tests/activate_pid tests/libfala_memory_audio.dylib $(PORT_CXX) $(PORT_MM) \
-	src/fala/limits.cpp src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
+	src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 	src/fala/*.hpp src/ports/*.hpp
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/take_machine.cpp tests/focus.mm \
-		src/fala/limits.cpp src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
+		src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS)
 

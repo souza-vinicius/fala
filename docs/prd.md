@@ -37,7 +37,7 @@ Existe uma tomada por vez. Enquanto uma tomada está Escrevendo, o atalho não c
 
 Em campo de senha o atalho não começa a tomada. O notch diz que o Fala! não dita ali. A regra vale para o campo que o macOS reconhece como senha. Um campo de senha de página web que não se declara assim fica fora dessa garantia.
 
-O atalho padrão é a Option direita. A mesma tecla aceita toque e segura. No toque, um aperto começa e o próximo termina. Na segura, a pessoa mantém a tecla apertada enquanto fala e solta para encerrar. Soltar cedo deixa a tomada Ouvindo. A janela da bandeja deixa escolher outra tecla. O monitoramento de entrada depois dessa troca continua em aberto: a tecla nova não começa a tomada.
+O atalho padrão é a Option direita. A mesma tecla aceita toque e segura. Menos de 300 ms é toque. 300 ms ou mais é segura. No toque, um aperto começa e o próximo termina. Na segura, a pessoa mantém a tecla apertada enquanto fala e solta para encerrar. Soltar cedo deixa a tomada Ouvindo. A janela da bandeja deixa escolher outra tecla. O monitoramento de entrada depois dessa troca continua em aberto: a tecla nova não começa a tomada.
 
 O controle do notch só faz toque. Não há como segurar aquele controle.
 
@@ -78,7 +78,7 @@ Sem o modelo no disco, a primeira tela é o download. Se o download parar, a tel
 ## Requisitos
 
 - A pessoa abre o Fala! e ele permanece aberto, com o ícone no Dock. Ele não abre no login.
-- A tomada começa e termina pela Option direita, ou pelo controle do notch. Sem notch, o controle fica na barra de menus. A tecla aceita toque e segura. O controle do notch só faz toque. A janela da bandeja deixa escolher outra tecla. O monitoramento de entrada depois dessa troca continua em aberto, e a tecla nova não começa a tomada. Esc cancela durante Ouvindo e Escrevendo. A partir de 25 segundos em Ouvindo o notch mostra o tempo restante, e aos 30 segundos a tomada termina sozinha. Os estados visíveis são Ouvindo e Escrevendo. Existe uma tomada por vez.
+- A tomada começa e termina pela Option direita, ou pelo controle do notch. Sem notch, o controle fica na barra de menus. A tecla aceita toque e segura. Menos de 300 ms é toque. 300 ms ou mais é segura. O controle do notch só faz toque. A janela da bandeja deixa escolher outra tecla. O monitoramento de entrada depois dessa troca continua em aberto, e a tecla nova não começa a tomada. Esc cancela durante Ouvindo e Escrevendo. A partir de 25 segundos em Ouvindo o notch mostra o tempo restante, e aos 30 segundos a tomada termina sozinha. Os estados visíveis são Ouvindo e Escrevendo. Existe uma tomada por vez.
 - Toda tomada termina entregue, guardada ou descartada. Entregue põe o texto no campo que estava ativo no começo, no ponto do cursor, e cria o recorte. O texto que já estava selecionado permanece. Guardada cria o recorte sem escrever em campo nenhum, e o aviso diz que o texto não entrou no campo. Descartada não cria recorte e não escreve nada. Em campo que o macOS reconhece como senha não há tomada.
 - O texto que entra no campo e no recorte é a fala inteira da tomada, sem marcas de controle do modelo e sem corte no meio.
 - Depois de uma tomada, ou de uma cola pelo notch, a área de transferência tem o mesmo conteúdo de antes, seja texto, arquivo ou imagem. Se a pessoa copiar outra coisa nesse intervalo, a cópia nova permanece. Só o botão de copiar da janela da bandeja substitui o conteúdo.

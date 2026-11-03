@@ -13,8 +13,6 @@ bool newer(const Clip& a, const Clip& b) {
   return a.id > b.id;
 }
 
-constexpr Duration kHold{300};
-
 class Depth {
  public:
   explicit Depth(int& depth) : depth_(depth) { ++depth_; }
@@ -28,8 +26,7 @@ class Depth {
 
 }  // namespace
 
-Engine::Engine(Deps deps, Draw draw)
-    : deps_(deps), draw_(std::move(draw)), limits_(Limits::read("docs/prd.md")) {
+Engine::Engine(Deps deps, Draw draw) : deps_(deps), draw_(std::move(draw)) {
   state_.shortcut = deps_.default_shortcut;
   state_.tray.clips = deps_.clips->load();
   if (deps_.clock != nullptr) {
@@ -115,7 +112,7 @@ Picture Engine::gesture(Source source, Edge edge, Instant now) {
       listening->press = PressArmed{};
     } else if (const auto* holding = std::get_if<PressHolding>(&listening->press)) {
       const auto down_at = holding->down_at;
-      if (age(now, down_at) >= kHold) {
+      if (age(now, down_at) >= limits_.hold()) {
         end_listening(now);
       } else {
         listening->press = PressArmed{};

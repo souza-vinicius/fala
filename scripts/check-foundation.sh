@@ -114,6 +114,46 @@ fi
 grep -q "Apache License" LICENSE || fail "LICENSE missing Apache License"
 grep -q "Version 2.0" LICENSE || fail "LICENSE missing Version 2.0"
 
+python3 - "$root" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+header = (root / "src/fala/limits.hpp").read_text()
+prd = (root / "docs/prd.md").read_text()
+
+def constant(name):
+    match = re.search(rf"inline constexpr auto {name} = (\d+);", header)
+    if not match:
+        print(f"constante ausente: {name}", file=sys.stderr)
+        sys.exit(1)
+    return int(match.group(1))
+
+def require(pattern, value, label):
+    found = [int(item) for item in re.findall(pattern, prd)]
+    if not found or any(item != value for item in found):
+        print(f"{label} diverge: prd={found or 'ausente'} constante={value}", file=sys.stderr)
+        sys.exit(1)
+
+require(r"some (\d+) horas depois de nascer", constant("kPrazoHours"), "prazo")
+require(r"passa de (\d+) recortes", constant("kTetoClips"), "teto")
+require(r"A partir de (\d+) segundos", constant("kShowRemainingSeconds"), "contagem")
+require(r"aos (\d+) segundos a tomada termina", constant("kCeilingSeconds"), "teto da escuta")
+require(r"[Mm]enos de (\d+) ms", constant("kHoldMilliseconds"), "limiar de segura")
+
+card = constant("kCardClips")
+words = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "três": 3, "tres": 3, "quatro": 4, "cinco": 5}
+shown = re.findall(r"mostra os (\S+) recortes mais recentes", prd)
+if not shown:
+    print("cartão ausente no PRD", file=sys.stderr)
+    sys.exit(1)
+for word in shown:
+    number = words.get(word)
+    if number is None and word.isdigit():
+        number = int(word)
+    if number != card:
+        print(f"cartão diverge: prd={word} constante={card}", file=sys.stderr)
+        sys.exit(1)
+PY
+
 if grep -RInE 'https?://' src | grep -v 'huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/'; then
   fail "rede fora do download do modelo"
 fi

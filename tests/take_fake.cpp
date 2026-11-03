@@ -239,7 +239,7 @@ fala::Picture toque(Harness& harness, fala::Instant t0) {
 }
 
 void check_limits() {
-  const auto limits = fala::Limits::read("docs/prd.md");
+  const fala::Limits limits;
   CHECK(limits.prazo() > limits.ceiling());
   CHECK(limits.ceiling() > limits.show_remaining());
   CHECK(limits.teto() > limits.card());
@@ -793,7 +793,7 @@ int main() {
     check_delivered();
     check_held();
     check_discarded();
-    check_closed_paths(fala::Limits::read("docs/prd.md"));
+    check_closed_paths(fala::Limits{});
     const auto dir = std::filesystem::temp_directory_path() / "fala-dominio-bandeja";
     std::filesystem::remove_all(dir);
     {
