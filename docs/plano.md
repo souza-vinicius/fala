@@ -14,7 +14,7 @@ A prova nomeou a linguagem, o encaixe do Gemma e o arquivo. O registro está no 
 5. Os cenários na máquina. Independentes entre si.
 6. A instalação. Sequencial, depois que a etapa 5 passa.
 
-Uma costura aberta não é etapa. A função já tem nome no mapa. O corpo espera o dono.
+Uma decisão em aberto não bloqueia a etapa. O padrão reversível entra no PRD e em `docs/decisions.tsv`.
 
 ## Etapa 0. A prova
 
@@ -30,7 +30,7 @@ Em sequência, com um paralelo no começo:
 
 0.4 O registro. Um escrito nomeia a linguagem, o binding e o arquivo. Atualiza o ADR do Gemma e o README. O que a prova mediu sobre o modelo ficar carregado fica anotado como medida. Vira política só se o dono fechar.
 
-Paralelo com a etapa 0 inteira, e não usa o resultado dela: o texto que a pessoa lê. Permissões, download, falha do download, Ouvindo, Escrevendo, Entregue, Guardada, Descartada, campo de senha, cola. As palavras são as do glossário. O nome é Fala!. Ditado, Colar e iCloud ficam de fora. A frase de quando a cola não entra fica em branco.
+Paralelo com a etapa 0 inteira, e não usa o resultado dela: o texto que a pessoa lê. Permissões, download, falha do download, Ouvindo, Escrevendo, Entregue, Guardada, Descartada, campo de senha, cola. As palavras são as do glossário. O nome é Fala!. Ditado, Colar e iCloud ficam de fora. Quando a cola não entra, a frase é "O texto não entrou no campo."
 
 Pronto quando o registro existe e um áudio do corpus virou texto dentro do processo nativo.
 
@@ -46,7 +46,7 @@ Pronto quando isso compila e o teste passa. A etapa 2 usa esses tipos e não cri
 
 Dependem da etapa 1. Correm ao mesmo tempo. Nenhuma escreve a fase. A fase é da trilha 2A.
 
-2A Domínio. `gesture`, `cancel`, `end_listening`, `commit`, `cola`, `ranked`, `admit`. Relógio injetado. Portas falsas. Uma tomada por vez. Esc descarta. O teto da escuta encerra pelo caminho normal, não como descarte. Escrita sem leitura de volta não é seguida de empréstimo. Foco que saiu do campo capturado não empresta. Senha não cria tomada. Cola não muda `born`. Queda depois de `admit` e antes de `commit` deixa o recorte. As costuras continuam sem corpo.
+2A Domínio. `gesture`, `cancel`, `end_listening`, `commit`, `cola`, `ranked`, `admit`. Relógio injetado. Portas falsas. Uma tomada por vez. Esc descarta. O teto da escuta encerra pelo caminho normal, não como descarte. Escrita sem leitura de volta não é seguida de empréstimo. Foco que saiu do campo capturado não empresta. Senha não cria tomada. Cola não muda `born`. Queda depois de `admit` e antes de `commit` deixa o recorte.
 
 2B Fala e modelo. A porta real usa o binding e o arquivo do registro. `transcribe` consome o áudio e completa uma vez, pelo callback, com `PlainText`, `marks_only` ou falha. Sem segundo modelo. A única rede dessa trilha é o download que a pessoa pede.
 
@@ -69,7 +69,7 @@ Podem começar quando `Picture`, `Top`, `TrayWindow` e `Gate` existem, em parale
 - Tap. Observa `listen`. Engole o evento quando `consumed`. Esc chama `cancel`. Não classifica toque e segura.
 - Cartão. Pinta o `Picture`. O som curto só quando `chime`. A cola recebe `ClipId`.
 - Janela. Lista, copia, apaga, troca a tecla. Mostra o tempo que falta em cada recorte, sem inventar um limiar de "perto". Sem gesto e sem cola.
-- Primeiras telas. Download e permissões. `first_screen` quando só uma coisa falta. Os dois faltando continuam sem corpo.
+- Primeiras telas. Download e permissões. Quando faltam os dois, `first_screen` devolve permissions e o download pode ser pedido ao lado.
 
 Um evento pinta uma vez. Quem chamou pinta a devolução. O relógio e o fim do modelo pintam pelo gancho. Os dois não disparam no mesmo evento.
 
@@ -100,22 +100,22 @@ Depende da etapa 5.
 
 Instalação por download ou pelo código. Licença Apache 2.0 até o dono nomear outra. Sem telemetria, sem relatório de falha enviado, sem busca de atualização, sem pacote na Mac App Store.
 
-## Costuras
+## Decisões fechadas
 
-Não estão em nenhuma etapa. Cada uma é a função já nomeada em `docs/arquitetura.md`. Implementar a etapa não preenche o corpo. A etapa para e pergunta.
+O dono fechou o corpo. O requisito está no PRD. Uma decisão em aberto não para a implementação: o padrão reversível entra no PRD e em `docs/decisions.tsv`, e o relatório final o lista.
 
-- `classify`, a linha entre toque e segura.
-- `foreign_source`, o notch e a tecla encerrarem a tomada um do outro.
-- `silence_path`, se o áudio vazio aparece como Escrevendo.
-- `marks_path`, o texto que é só marca de controle.
-- A frase quando a cola não entra.
-- `cola_into_password`.
-- `copy_while_writing`.
-- `same_instant_tie`, o prazo e o teto no mesmo instante.
-- Monitoramento de entrada depois que a pessoa troca a tecla.
-- Qual tela vem primeiro quando faltam o modelo e as permissões.
-- Se o modelo fica carregado, além da medida da prova.
-- Fala maior que o teto da escuta.
+- Toque é abaixo do limiar de segura. No limiar ou acima, é segura. No toque, o próximo aperto encerra. Na segura, soltar encerra.
+- Durante Ouvindo, a tecla ou o notch encerram a tomada em curso.
+- Áudio sem fala termina descartada, sem chamar o modelo. O aviso é Não havia fala. O áudio é solto.
+- Resposta só com marcas de controle termina descartada, com o aviso O modelo falhou, sem recorte.
+- Quando a cola pelo notch não entra, o aviso é O texto não entrou no campo.
+- A cola em campo de senha não acontece. O aviso é O Fala! não dita ali. Nada é escrito e a área de transferência não muda.
+- A cópia pela janela funciona durante Escrevendo e devolve replaced.
+- No mesmo passe, o prazo poda antes do teto.
+- A tecla nova usa a mesma permissão de monitoramento de entrada e começa a tomada, em toque e em segura.
+- Quando faltam o modelo e as permissões, a primeira tela mostra as permissões. O download pode ser pedido ao lado.
+- O modelo carrega na abertura e fica enquanto o Fala! está aberto. O corpo dessa residência é a tarefa seguinte.
+- No teto da escuta a tomada termina e segue para Escrevendo. Fala maior que o teto não é juntada.
 
 ## Fora deste plano
 

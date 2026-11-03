@@ -9,7 +9,7 @@ Leia isto antes de mudar comportamento, cópia de interface ou documento de prod
 3. `docs/diretrizes.md`, quando o PRD não desempatar.
 4. `docs/adr/`, quando a mudança mexer em onde a fala vira texto, em como a bandeja se relaciona com a área de transferência, na distribuição, ou no atalho da tomada.
 5. `docs/arquitetura.md`, quando for colocar um módulo no app. O racional está em `docs/arquitetura-racional.md`. A prova do Gemma nativo escolhe a stack. Este mapa não escolhe.
-6. `docs/plano.md`, quando for implementar. A ordem e o que pode correr junto estão lá. Uma costura aberta não se fecha no meio de uma etapa.
+6. `docs/plano.md`, quando for implementar. A ordem e o que pode correr junto estão lá.
 
 ## Forma dos dados
 
@@ -24,7 +24,7 @@ Os nomes em código seguem o glossário.
 
 Um `Take` passa de `listening` para `writing`. Termina em `delivered` quando o texto entra no campo que estava ativo no começo. Termina em `held` quando o recorte fica só na bandeja. Termina em `discarded` quando não há texto: cancelamento durante `listening` ou `writing`, áudio vazio ou falha do modelo. Existe um `Take` por vez. O áudio de um `Take` nunca vai para o disco.
 
-O prazo e o teto da bandeja têm uma fonte só, os requisitos do PRD.
+O prazo, o teto e os outros números que a pessoa lê estão nos requisitos do PRD. O app usa as constantes de `src/fala/limits.hpp`. A conferência falha se os dois discordarem.
 
 ## O que fazer
 
@@ -62,4 +62,6 @@ Os commits deste repositório usam o autor Vinicius Pereira de Souza e o e-mail 
 
 ## Pronto quando
 
-`scripts/check-foundation.sh` termina com código 0 e a última linha diz o que foi conferido. O requisito ou o termo novo está no arquivo que a ordem de leitura indica. A decisão, a armadilha ou o fato de ambiente novo está no Mem0. Uma tomada funcionando é outra prova, e ela espera um build.
+`make test` termina com código 0. `scripts/check-foundation.sh` termina com código 0 e a última linha diz o que foi conferido. Para mudança de comportamento, o app gerado por `make app` é exercitado. O requisito ou o termo novo está no arquivo que a ordem de leitura indica. A decisão, a armadilha ou o fato de ambiente novo está no Mem0.
+
+Uma decisão em aberto não bloqueia a implementação. Aplique um padrão reversível, registre no PRD e no docs/decisions.tsv, e liste no relatório final.

@@ -79,7 +79,7 @@ on which_screen():
     gate.first_screen()
 ```
 
-`pull` é o download que a pessoa pediu. Quando faltam o modelo e as permissões ao mesmo tempo, `first_screen` não está implementado.
+`pull` é o download que a pessoa pediu. Quando faltam o modelo e as permissões, `first_screen` devolve permissions e o gate guarda os dois, para o download poder ser pedido ao lado.
 
 ## Mapa
 
@@ -96,7 +96,7 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 | Fala que entra, texto que sai, arquivo e residência | `Speech` | A tomada chama `transcribe`. Não escolhe o arquivo. |
 | O arquivo do modelo e o download | `Models` | `Gate.pull` começa. Sem arquivo completo, não há tomada. |
 | Fatos das permissões | `Permissions` | Só `blockers` lê. |
-| Os números do PRD | `Limits`, privado | Único leitor de prazo, teto, teto da escuta e do prefixo do notch. Não é porta. |
+| Os números | `Limits`, privado | Constantes de prazo, teto, cartão, contagem, teto da escuta e limiar de segura. O PRD é onde a pessoa lê. A conferência falha se divergirem. Não é porta. |
 | Despertar do relógio | `Clock` | Chama o mesmo `advance` de todo método público. |
 
 Atalho, notch, barra de menus e janela do Dock importam `Top`, `TrayWindow` ou `Gate`. Importar `State`, `Tray`, `Audio`, `Pasteboard`, `Field` ou `Speech` a partir dessas superfícies quebra o build. A raiz é o único código que nomeia `Deps`.
@@ -138,7 +138,8 @@ fn Gate.pull() -> Picture
     = not implemented
 
 fn Gate.first_screen() -> FirstScreen
-    = not implemented
+    permissão faltando devolve permissions, mesmo com o modelo faltando
+    só o modelo faltando devolve model
 ```
 
 ```
@@ -283,7 +284,7 @@ fn Models.progress() -> fetching(Fraction) | failed | ready
     = not implemented
 
 fn Permissions.missing(source: Source, shortcut: Key) -> Set<Blocker>
-    = not implemented
+    qualquer tecla do atalho usa o mesmo monitoramento de entrada
 
 fn ClipStore.load() -> [Clip]
     = not implemented
@@ -296,7 +297,7 @@ fn Clock.every(interval: Duration, fire: (Instant) -> ())
 
 `Models.fetch` é o único método de porta que usa a rede. `Speech.transcribe` completa por `done`, uma vez. Não há segunda leitura do resultado.
 
-`Limits` não é porta. É o único leitor de prazo, teto, teto da escuta, do instante em que o tempo restante aparece, e de quantos recortes o cartão mostra. Os valores estão no PRD. Este arquivo não os repete.
+`Limits` não é porta. É o único leitor de prazo, teto, teto da escuta, do instante em que o tempo restante aparece, do limiar de segura, e de quantos recortes o cartão mostra. As constantes moram no cabeçalho. Os valores que a pessoa lê estão no PRD. Este arquivo não os repete.
 
 ## Invariantes
 
@@ -309,7 +310,7 @@ fn Clock.every(interval: Duration, fire: (Instant) -> ())
 - `unrestorable` não modifica a área de transferência. Guardada é esse braço, o `no_target`, o foco que mudou, ou a escrita que não confirmou. Esses braços não chamam `Pasteboard`.
 - `restored` e `person_copied` são entregues. A cópia nova da pessoa fica só em `person_copied`.
 - `replace` só existe em `TrayWindow.copy`. Entrega e cola não chamam.
-- `Clip.text` é `PlainText`. Marca de controle e resultado vazio não são recorte. O braço `marks_only` não está implementado.
+- `Clip.text` é `PlainText`. Marca de controle e resultado vazio não são recorte. `marks_only` termina descartada, com falha do modelo, e não admite.
 - Áudio não cabe em `idle`, em `Clip` nem em `Picture`. O fim da tomada o solta.
 - Colar de novo é `commit` de um `Clip` que já existe. Não é `admit`. `born` fica.
 - Os recortes do notch e as linhas da janela são projeções de `ranked`. Prazo e teto rodam dentro de `ranked`. Não há daemon e não há segundo índice.
@@ -327,9 +328,9 @@ gesture(source, edge, now):
     if phase is writing:
         return the writing picture
     if phase is listening and source != origin:
-        match foreign_source(origin, source):
-            ignore -> return
-            accept -> fall through
+        foreign_source accepts
+        end_listening(now)
+        return
     if phase is idle and edge is up:
         return
     if phase is idle and edge is down:
@@ -347,8 +348,8 @@ gesture(source, edge, now):
             press = armed; return
         if press is armed: return
         match classify(holding.down_at, now):
-            short -> press = armed; return
-            long  -> end_listening(now)
+            short, abaixo do limiar de Limits -> press = armed; return
+            long, no limiar ou acima          -> end_listening(now)
 
 cancel(now):
     if idle: return the same picture
@@ -361,8 +362,8 @@ cancel(now):
 end_listening(now):
     audio = Mic.stop()
     if Mic.silent(audio):
-        phase = writing { buffer: here(audio) }
-        silence_path()
+        drop(audio)
+        phase = idle { discarded empty_audio }
         return
     phase = writing { buffer: here(audio) }
     Speech.transcribe(move audio to handed, token, done)
@@ -376,7 +377,7 @@ on transcript(id, transcript):
             phase = idle
         failed  -> idle { discarded model_failed }
         nothing -> idle { discarded empty_audio }
-        marks_only -> marks_path()
+        marks_only -> idle { discarded model_failed }
 
 commit(text, aim):
     match aim:
@@ -397,15 +398,13 @@ cola(id, now):
     clip = Tray.find(id)
     if missing: return
     match Field.capture():
-        password -> cola_into_password()
+        password -> notice = password; return
         aim -> match commit(clip.text, aim):
             delivered -> accent = phrase(id)
             held      -> notice = cola_did_not_enter { id }
+                       a frase é "O texto não entrou no campo."
 
 copy(id):
-    if phase is writing:
-        copy_while_writing(id)
-        return
     text = Tray.find(id)
     if missing: return missing
     Pasteboard.replace(text)
@@ -418,9 +417,6 @@ ranked(now):
     TrayView.rows are the whole list
 
 prune(now):
-    if some recorte is past prazo and the list is also over teto in this same pass:
-        same_instant_tie()
-        return
     drop every recorte past prazo
     while count > teto: drop the oldest by newer
     ClipStore.replace_all of what remains
@@ -431,33 +427,36 @@ prune(now):
 ```
 first_screen():
     missing = blockers(key(shortcut))
-    if model is in missing and any permission is in missing:
-        not implemented
-    if model is in missing: return model
-    if any permission is in missing: return permissions
+    if any permission is in missing:
+        gate = blocked { missing }
+        return permissions
+    if model is in missing:
+        gate = blocked { model }
+        return model
     return none
 ```
 
 Métodos de superfície, relógio e o callback da fala entram um de cada vez. A fase tem um escritor.
 
-## Costuras
+## Decisões
 
-Cada pergunta aberta é uma função. Preencher o corpo não reescreve a fase.
+O dono fechou o corpo. O requisito está no PRD. Este mapa descreve a função.
 
-| Pergunta | Função |
+| Decisão | Corpo |
 | --- | --- |
-| Milissegundos entre toque e segura | `classify(down_at, up_at) -> short \| long` |
-| Notch e tecla encerram a tomada um do outro | `foreign_source(origin, incoming) -> ignore \| accept` |
-| Áudio vazio passa por Escrevendo | `silence_path(audio)` |
-| Texto que é só marca de controle | `marks_path()` |
-| Frase quando a cola posterior falha | `cola_did_not_enter` não carrega frase |
-| Cola com o campo em senha | `cola_into_password()` |
-| Cópia da janela durante Escrevendo | `copy_while_writing(id)` |
-| O recorte acima do teto e o prazo no mesmo instante | `same_instant_tie()` |
-| Monitoramento de entrada depois que o atalho muda | o braço de `Permissions.missing` |
-| Qual tela vem primeiro | o braço dos dois faltando em `Gate.first_screen` |
-| Qual arquivo Gemma, se fica carregado, como roda | dentro de `Speech` e `Models` |
-| Quanto dura Escrevendo | `Card.writing` não tem duração |
-| Desenhar dentro do notch | o shell; a barra de menus chama o mesmo `Top` |
-| Como o processo sobe | aplicativo que a pessoa abre, com ícone no Dock, e que permanece aberto. Não entra no login |
-| Juntar áudio além do teto | não há função |
+| Toque e segura | `classify(down_at, up_at)` devolve short abaixo do limiar de `Limits`, e long no limiar ou acima. Short arma: o próximo aperto chama `end_listening`. Long chama `end_listening` ao soltar. O notch só faz toque. |
+| Origem cruzada | `foreign_source` aceita. Durante Ouvindo, tecla ou notch diferentes da origem chamam `end_listening`. O mesmo gesto não começa outra tomada. |
+| Áudio sem fala | `silence_path` solta o áudio e deixa idle discarded empty_audio. Não passa por Escrevendo e não chama `Speech`. |
+| Só marcas de controle | `marks_path` deixa idle discarded model_failed. Não há `admit`. |
+| Cola que não entra | `cola_did_not_enter` pinta "O texto não entrou no campo." |
+| Cola em senha | `cola_into_password` deixa o aviso password. Não escreve e não chama `Pasteboard`. |
+| Cópia durante Escrevendo | `copy_while_writing` é o `copy` normal: `Pasteboard.replace` e `replaced`. |
+| Prazo e teto no mesmo passe | `same_instant_tie` remove primeiro quem passou do prazo e depois aplica o teto. |
+| Tecla trocada | `Permissions.missing` usa o mesmo monitoramento de entrada para qualquer tecla do atalho. Concedida, a tecla começa a tomada. |
+| Primeira tela | Se falta permissão, `first_screen` devolve permissions, mesmo com o modelo faltando. O gate guarda os dois e o download pode ser pedido ao lado. Se só falta o modelo, devolve model. |
+| Modelo residente | Carrega quando o app abre e fica enquanto o Fala! está aberto. O corpo em `Speech` é a tarefa seguinte. |
+| Fala maior que o teto | No teto da escuta, `advance` chama `end_listening` e a tomada segue para Escrevendo. Não há junção. |
+| Escrita no cursor | `write_and_read_back` insere no cursor. A seleção permanece. |
+| Como o processo sobe | Aplicativo que a pessoa abre, com ícone no Dock, e que permanece aberto. Não entra no login. |
+| Duração de Escrevendo | `Card.writing` não carrega duração. |
+| Desenho no notch | O shell desenha o cartão. A barra de menus chama o mesmo `Top`. |

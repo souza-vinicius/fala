@@ -1,6 +1,6 @@
 # Cópia das telas
 
-Texto que a pessoa lê. As palavras são as do glossário. O nome do aplicativo é Fala!. A frase de quando a cola não entra fica em branco.
+Texto que a pessoa lê. As palavras são as do glossário. O nome do aplicativo é Fala!.
 
 ## Download
 
@@ -67,4 +67,6 @@ O Fala! não dita ali.
 cola
 
 ## Quando a cola não entra
+
+O texto não entrou no campo.
 

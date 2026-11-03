@@ -44,3 +44,15 @@ ts	phase	decision	why	evidence	result
 2026-11-01T18:52:00Z	prd	A escrita entra no cursor e a seleção permanece	O dono fechou a costura. O texto novo não substitui o que já estava selecionado	docs/prd.md, docs/arquitetura.md	aceito
 2026-11-03T03:15:00Z	prd	O Fala! é o aplicativo que a pessoa abre e que permanece aberto	O shell deixa de ser um processo sem interface. O ícone fica no Dock. Abrir no login fica de fora	docs/prd.md, docs/arquitetura.md	aceito
 2026-11-03T03:50:00Z	prd	A tecla nova não começa a tomada enquanto o monitoramento depois da troca não tem corpo	O requisito falava como se a troca já valesse. A costura continua sem corpo	docs/prd.md, docs/arquitetura.md	aceito
+2026-11-03T23:40:00Z	prd	Aperto com menos de 300 ms é toque e 300 ms ou mais é segura	O dono fechou o limiar. No toque o próximo aperto encerra. Na segura, soltar encerra	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	Durante Ouvindo a tecla ou o notch encerram a tomada em curso	A origem cruzada encerra a tomada, qualquer que tenha sido a origem	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	Áudio sem fala termina descartada sem chamar o modelo	O aviso é Não havia fala. O áudio é solto	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	Resposta só com marcas de controle termina descartada	O aviso é O modelo falhou. Não nasce recorte	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	Quando a cola pelo notch não entra o aviso é O texto não entrou no campo	A frase estava em branco	docs/prd.md, docs/copia.md	aceito
+2026-11-03T23:40:00Z	prd	A cola em campo de senha não acontece	O aviso é o de senha. Nada é escrito e a área de transferência não muda	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	A cópia pela janela funciona durante Escrevendo	O pedido da pessoa substitui a área de transferência mesmo enquanto o modelo escreve	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	No mesmo passe o prazo poda antes do teto	Os recortes vencidos saem primeiro. O teto vale sobre o que resta	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	A tecla nova usa o monitoramento de entrada e começa a tomada	A permissão é a mesma da Option direita. Toque e segura vão com a tecla	docs/prd.md, docs/adr/0004-option-direita-toque-e-segura.md	aceito
+2026-11-03T23:40:00Z	prd	Com modelo e permissões faltando a primeira tela mostra as permissões	O download pode ser pedido ao lado	docs/prd.md	aceito
+2026-11-03T23:40:00Z	prd	O modelo carrega na abertura e fica enquanto o Fala! está aberto	O dono fechou a residência. A implementação espera a tarefa seguinte	docs/prd.md	decisão registrada, corpo na tarefa seguinte
+2026-11-03T23:40:00Z	prd	Aos 30 segundos a tomada encerra e segue para Escrevendo	Fala maior que o teto não é juntada. O caminho já era esse	docs/prd.md	fechado

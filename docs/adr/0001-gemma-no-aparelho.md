@@ -16,7 +16,7 @@ O Fala! transforma fala em texto com um modelo Gemma 4 que aceita áudio, rodand
 - Sem o modelo no disco, não há tomada. A pessoa baixa o arquivo uma vez. O Gemma 4 sai sob a [licença Apache 2.0](https://opensource.googleblog.com/2026/03/gemma-4-expanding-the-gemmaverse-with-apache-20.html). Uma [leitura independente da licença](https://vorplabs.com/models/gemma-license) diz que o repositório oficial não exige aceite de termos, então o download não deve pedir conta. O build confirma.
 - O arquivo nomeado está na Prova nativa: Gemma 4 E4B em GGUF Q4_0, mais o projetor multimodal BF16. O 12B não é esse arquivo.
 - O caminho nativo está provado nessa mesma seção: C++ e o `llama-mtmd-cli` com a biblioteca mtmd. O guia em Python não entrou. Os erros de português ficam anotados lá. O dono ainda julga se isso presta.
-- Manter o modelo carregado continua sem corpo. A prova mediu um processo que carrega, devolve o texto e termina.
+- O modelo carrega quando o app abre e fica carregado enquanto o Fala! está aberto. O corpo dessa residência é a tarefa seguinte. A prova mediu um processo que carrega, devolve o texto e termina.
 
 ## Prova nativa
 
@@ -34,8 +34,8 @@ No E2B a fala também saiu, sem corte e sem marca na fala. O residente máximo f
 
 No 12B o processo subiu e o residente máximo ficou em 8,7 GB. O texto não foi a fala: o modelo reescreveu, traduziu e expandiu. Por isso o arquivo nomeado não é o 12B.
 
-No áudio em silêncio, o E4B pediu um segmento de áudio. A medida fica aqui. O caminho `silence_path` continua sem corpo.
+No áudio em silêncio, o E4B pediu um segmento de áudio. A medida fica aqui. No app, áudio sem fala termina descartada, sem chamar o modelo.
 
-Cada execução da prova carrega o modelo, devolve o texto e termina. O modelo não ficou residente depois que o processo saiu. A primeira carga fria, no E2B, levou cerca de 25 s. Isso é medida. Não vira política de manter o modelo carregado.
+Cada execução da prova carrega o modelo, devolve o texto e termina. O modelo não ficou residente depois que o processo saiu. A primeira carga fria, no E2B, levou cerca de 25 s. Isso é medida. A política fechada é carregar na abertura e manter enquanto o app está aberto. O corpo espera a tarefa seguinte.
 
 Não houve segundo modelo. Pontuação e os erros acima ficam anotados. O dono julga o português.

@@ -16,7 +16,7 @@ Um `State` privado é dono da fase, do campo capturado, do gesto, do atalho e do
 
 A ordem é `newer(born, id)`. Nada na API move um recorte. A cola lê um `Clip` e não admite. `ranked` poda e ordena. O prefixo do cartão e as linhas da janela são projeções dessa lista. Prazo, teto, teto da escuta e o prefixo do notch têm um leitor, `Limits`, e os valores ficam no PRD. Este arquivo não os copia. Uma segunda Esc em repouso não empilha descarte. Um `ClipId` repetido não move. Uma transcrição tardia depois do cancelamento não admite. Chamadas, relógio e o callback entram um de cada vez.
 
-A superfície pública tem dez métodos. Atrás deles ficam a fase, toque e segura, o teto, a escolha entre escrever e emprestar, o prazo e a regra de uma tomada. O shell não aprende essa implementação. Cada pergunta aberta é uma função sem corpo, ao lado do único chamador que se bifurcava. Não são opções de `gesture`.
+A superfície pública tem dez métodos. Atrás deles ficam a fase, toque e segura, o teto, a escolha entre escrever e emprestar, o prazo e a regra de uma tomada. O shell não aprende essa implementação. Cada pergunta aberta era uma função sem corpo, ao lado do único chamador que se bifurcava. Não são opções de `gesture`. O dono fechou esses corpos. O requisito está no PRD.
 
 `Speech.transcribe` recebe o callback na assinatura. Não há leitura paralela do resultado. `listen` no `Picture` diz ao tap quais teclas observar, derivadas do atalho e da tecla da tomada viva.
 
@@ -26,7 +26,7 @@ A profundidade está nisso. O shell pede um gesto ou uma cola e recebe um cartã
 
 A base é o esboço em que a política de entrega fica num `commit` privado, e as portas são peças: escrever e ler de volta, emprestar, substituir, transcrever. O outro esboço empurra essa política para uma porta `Writer` injetável. Quem preenchesse a prova poderia quebrar a regra por dentro da porta. Nesse esboço, o empréstimo que não entra no campo devolve guardada depois de ter mexido na área de transferência. A base não tem esse braço.
 
-Os dois esboços concordam na forma grande: um dono, uma lista, o shell como controle remoto, costuras como funções sem corpo. A divergência que importou foi onde a regra mora.
+Os dois esboços concordam na forma grande: um dono, uma lista, o shell como controle remoto, costuras como funções sem corpo. A divergência que importou foi onde a regra mora. O dono depois preencheu esses corpos.
 
 Do outro esboço entraram duas coisas. Antes do empréstimo, o campo capturado tem de continuar focado. Se não continua, o final é guardada e a área de transferência não é chamada. E o conjunto de teclas do tap sai do atalho mais a tecla da tomada viva, para o soltar chegar mesmo se o atalho mudar no meio da segura.
 
@@ -40,7 +40,7 @@ Ficou de fora a porta que devolve o texto e também o consulta. Ficou de fora re
 - Aceitamos cola durante Ouvindo. O congelamento escrito é só em Escrevendo.
 - Aceitamos podar na abertura e um relógio no processo, em troca de não ter daemon. Um arquivo pode passar do prazo até o próximo `advance` ou `open`.
 - Aceitamos varrer uma lista limitada pelo teto, em troca de não ter um segundo índice que descole de `newer`.
-- Aceitamos `classify` sem corpo, em troca de não inventar a linha em milissegundos. Enquanto essa função não existe, soltar a tecla não tem comportamento fechado.
+- Aceitamos `classify` sem corpo, em troca de não inventar a linha em milissegundos. O dono depois fechou o limiar. Abaixo dele é toque. No limiar ou acima, é segura.
 
 ## Alternativas
 
@@ -54,10 +54,10 @@ Uma caixa de saída durável, que tenta a escrita de novo ao abrir. A nova tenta
 
 ## Perguntas abertas e riscos
 
-As costuras do mapa continuam perguntas: a linha em milissegundos, o encerramento cruzado, áudio vazio e Escrevendo, transcrição só de marca de controle, a frase quando a cola falha, cola em campo de senha, cópia da janela durante Escrevendo, o prazo e o teto no mesmo instante, monitoramento de entrada depois que o atalho muda, e qual tela vem primeiro quando faltam o modelo e as permissões.
+As costuras do mapa foram fechadas pelo dono. O requisito está no PRD e o corpo está no domínio. O desenho dentro do notch e a duração de Escrevendo continuam como estavam: a barra de menus chama o mesmo `Top`, e `Card.writing` não carrega duração.
 
 Qual arquivo Gemma 4, se ele fica carregado, e como um app nativo o roda, moram em `Speech` e `Models`. Uma prova que devolver uma string crua consegue pular `PlainText` e colocar a marca de fim de turno no campo?
 
 ## Próximo passo
 
-A prova nativa, atrás de `Speech` e `Models`, com `gesture`, `commit` e `ranked` exercitados em portas falsas. A escrita no cursor está no corpo de `write_and_read_back`. As outras costuras continuam sem corpo.
+A prova nativa, atrás de `Speech` e `Models`, com `gesture`, `commit` e `ranked` exercitados em portas falsas. A escrita no cursor está no corpo de `write_and_read_back`. As outras decisões do dono estão no PRD. A residência do modelo, carregar na abertura e ficar enquanto o app está aberto, espera o corpo em `Speech`.
