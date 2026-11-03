@@ -1,0 +1,740 @@
+#include "fala/limits.hpp"
+#include "fala/root.hpp"
+#include "fala/seams.hpp"
+#include "ports/disk.hpp"
+#include "surfaces/gate.hpp"
+#include "surfaces/notch.hpp"
+#include "surfaces/shortcut.hpp"
+#include "surfaces/window.hpp"
+
+#include <chrono>
+#include <filesystem>
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+namespace {
+
+int g_fails = 0;
+
+void check(bool ok, const char* text) {
+  if (!ok) {
+    std::cerr << "FAIL " << text << "\n";
+    ++g_fails;
+  }
+}
+
+#define CHECK(...) check(static_cast<bool>(__VA_ARGS__), #__VA_ARGS__)
+
+const char* kMarker = "AUDIO-MARKER";
+const fala::Key kShortcut{1};
+const fala::Key kOther{2};
+
+bool has_marker(const std::string& text) { return text.find(kMarker) != std::string::npos; }
+
+std::string bytes_of(const fala::Audio& audio) {
+  return std::string(audio.bytes.begin(), audio.bytes.end());
+}
+
+bool notice_is(const fala::Picture& picture, auto&& probe) {
+  const auto* idle = std::get_if<fala::CardIdle>(&picture.card);
+  return idle != nullptr && probe(idle->notice);
+}
+
+class FakeSpeech : public fala::Speech {
+ public:
+  fala::Audio last;
+  int calls = 0;
+  int abandons = 0;
+  bool hold = false;
+  fala::TranscriptKind kind = fala::TranscriptKind::words;
+  std::string text = "texto da tomada";
+  std::function<void(fala::TakeId, fala::Transcript)> pending;
+  fala::Cancel pending_cancel{};
+
+  void transcribe(fala::Audio audio, fala::Cancel cancel,
+                  std::function<void(fala::TakeId, fala::Transcript)> done) override {
+    ++calls;
+    last = std::move(audio);
+    pending = std::move(done);
+    pending_cancel = cancel;
+    if (!hold) {
+      finish();
+    }
+  }
+
+  void finish() {
+    fala::Transcript transcript;
+    transcript.kind = kind;
+    if (kind == fala::TranscriptKind::words) {
+      transcript.words = plain(text);
+    }
+    pending(pending_cancel.value, std::move(transcript));
+  }
+
+  void abandon(fala::Cancel) override { ++abandons; }
+
+  fala::PlainText make(std::string value) {
+    auto text_out = plain(std::move(value));
+    if (!text_out) {
+      throw std::runtime_error("plain recusou");
+    }
+    return *text_out;
+  }
+};
+
+class FakeMic : public fala::Mic {
+ public:
+  int starts = 0;
+  int stops = 0;
+  bool quiet = false;
+
+  void start() override { ++starts; }
+
+  fala::Audio stop() override {
+    ++stops;
+    fala::Audio audio;
+    if (!quiet) {
+      audio.bytes.assign(kMarker, kMarker + std::char_traits<char>::length(kMarker));
+    }
+    return audio;
+  }
+
+  bool silent(const fala::Audio& audio) override { return quiet || audio.bytes.empty(); }
+};
+
+class FakeField : public fala::Field {
+ public:
+  enum class Mode { field, none, password };
+  Mode mode = Mode::field;
+  fala::ReadBack read_back = fala::ReadBack::possible;
+  fala::Still still_result = fala::Still::here;
+  fala::WriteOutcome write_result = fala::WriteOutcome::confirmed;
+  int captures = 0;
+  int writes = 0;
+  int stills = 0;
+  bool fail_write = false;
+
+  fala::Capture capture() override {
+    ++captures;
+    if (mode == Mode::password) {
+      return fala::CapturePassword{};
+    }
+    if (mode == Mode::none) {
+      return fala::Aim{fala::AimNone{}};
+    }
+    return fala::Aim{fala::AimField{fala::FieldToken{7}, read_back}};
+  }
+
+  fala::Still still(fala::FieldToken) override {
+    ++stills;
+    return still_result;
+  }
+
+  fala::WriteOutcome write_and_read_back(fala::FieldToken, const fala::PlainText&) override {
+    ++writes;
+    if (fail_write) {
+      throw std::runtime_error("escrita");
+    }
+    return write_result;
+  }
+};
+
+class FakePasteboard : public fala::Pasteboard {
+ public:
+  int borrows = 0;
+  int replaces = 0;
+  fala::BorrowOutcome borrow_result = fala::BorrowOutcome::restored;
+
+  fala::BorrowOutcome borrow(const fala::PlainText&) override {
+    ++borrows;
+    return borrow_result;
+  }
+
+  void replace(const fala::PlainText&) override { ++replaces; }
+};
+
+class FakeModels : public fala::Models {
+ public:
+  bool is_ready = true;
+  fala::FetchStart fetch_result = fala::FetchStart::started;
+  fala::ModelProgress prog{fala::ModelProgressKind::ready, 1};
+
+  bool ready() override { return is_ready; }
+  fala::FetchStart fetch() override { return fetch_result; }
+  fala::ModelProgress progress() override { return prog; }
+};
+
+class FakePermissions : public fala::Permissions {
+ public:
+  std::set<fala::Blocker> blockers;
+  std::set<fala::Blocker> missing(fala::Source, fala::Key) override { return blockers; }
+};
+
+class FakeClipStore : public fala::ClipStore {
+ public:
+  std::vector<fala::Clip> saved;
+  std::vector<fala::Clip> load() override { return saved; }
+  void replace_all(const std::vector<fala::Clip>& clips) override { saved = clips; }
+};
+
+class FakeClock : public fala::Clock {
+ public:
+  int armed = 0;
+  void every(fala::Duration, std::function<void(fala::Instant)>) override { ++armed; }
+};
+
+struct Harness {
+  FakeMic mic;
+  FakeField field;
+  FakePasteboard pasteboard;
+  FakeSpeech speech;
+  FakeModels models;
+  FakePermissions permissions;
+  FakeClipStore clips;
+  FakeClock clock;
+  int paints = 0;
+  fala::Picture painted{};
+  fala::Surfaces surfaces;
+
+  explicit Harness(std::function<void(Harness&)> prepare = {}, fala::ClipStore* store = nullptr) {
+    if (prepare) {
+      prepare(*this);
+    }
+    fala::Deps deps;
+    deps.mic = &mic;
+    deps.field = &field;
+    deps.pasteboard = &pasteboard;
+    deps.speech = &speech;
+    deps.models = &models;
+    deps.permissions = &permissions;
+    deps.clips = store != nullptr ? store : &clips;
+    deps.clock = &clock;
+    deps.default_shortcut = kShortcut;
+    surfaces = fala::open(deps, [this](const fala::Picture& picture) {
+      ++paints;
+      painted = picture;
+    });
+  }
+
+  Harness(const Harness&) = delete;
+  Harness& operator=(const Harness&) = delete;
+
+  fala::Top& top() { return surfaces.top(); }
+  fala::TrayWindow& window() { return surfaces.window(); }
+  fala::Gate& gate() { return surfaces.gate(); }
+};
+
+const fala::Instant kT0{std::chrono::seconds(1'700'000'000)};
+
+fala::Picture toque(Harness& harness, fala::Instant t0) {
+  auto started = fala::notch_edge(harness.top(), fala::Edge::down, t0);
+  CHECK(started.chime);
+  CHECK(std::holds_alternative<fala::CardListening>(started.card));
+  CHECK(std::holds_alternative<fala::RemainingHidden>(
+      std::get<fala::CardListening>(started.card).remaining));
+  fala::notch_edge(harness.top(), fala::Edge::up, t0 + std::chrono::milliseconds(1));
+  return fala::notch_edge(harness.top(), fala::Edge::down, t0 + std::chrono::milliseconds(2));
+}
+
+bool seam_is(const char* name, const std::function<void()>& fn) {
+  try {
+    fn();
+  } catch (const fala::OpenSeam& error) {
+    return std::string(error.what()) == std::string(name) + " sem corpo";
+  } catch (...) {
+    return false;
+  }
+  return false;
+}
+
+void check_limits() {
+  const auto limits = fala::Limits::read("docs/prd.md");
+  CHECK(limits.prazo() > limits.ceiling());
+  CHECK(limits.ceiling() > limits.show_remaining());
+  CHECK(limits.teto() > limits.card());
+  CHECK(limits.card() > 0);
+}
+
+void check_audio_absent(const Harness& harness, const fala::TrayView& tray) {
+  for (const auto& row : tray.rows) {
+    CHECK(!has_marker(row.clip.text.value()));
+  }
+  for (const auto& clip : harness.clips.saved) {
+    CHECK(!has_marker(clip.text.value()));
+  }
+}
+
+void check_delivered() {
+  Harness harness;
+  auto done = toque(harness, kT0);
+  CHECK(notice_is(done, [](const fala::Notice& notice) {
+    return std::holds_alternative<fala::NoticeDelivered>(notice);
+  }));
+  CHECK(harness.field.writes == 1);
+  CHECK(harness.field.stills == 0);
+  CHECK(harness.pasteboard.borrows == 0);
+  CHECK(harness.pasteboard.replaces == 0);
+  CHECK(harness.speech.calls == 1);
+  CHECK(bytes_of(harness.speech.last) == kMarker);
+  CHECK(harness.paints == 0);
+  auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+  CHECK(tray.rows.size() == 1);
+  CHECK(done.front.size() == 1);
+  CHECK(!has_marker(done.front[0].text.value()));
+  check_audio_absent(harness, tray);
+  CHECK(std::string(fala::paint_notch(done).line) == "Entregue");
+  CHECK(std::string(fala::paint_notch(done).line).find("Colar") == std::string::npos);
+  CHECK(std::string(fala::paint_notch(done).line).find("iCloud") == std::string::npos);
+  CHECK(std::string(fala::paint_notch(done).line).find("ditado") == std::string::npos);
+}
+
+void check_held() {
+  Harness harness;
+  harness.field.mode = FakeField::Mode::none;
+  auto done = toque(harness, kT0);
+  CHECK(notice_is(done, [](const fala::Notice& notice) {
+    return std::holds_alternative<fala::NoticeHeld>(notice);
+  }));
+  CHECK(harness.field.writes == 0);
+  CHECK(harness.pasteboard.borrows == 0);
+  CHECK(harness.pasteboard.replaces == 0);
+  CHECK(bytes_of(harness.speech.last) == kMarker);
+  auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+  CHECK(tray.rows.size() == 1);
+  check_audio_absent(harness, tray);
+  CHECK(std::string(fala::paint_notch(done).line) == "O texto não entrou no campo.");
+}
+
+void check_discarded() {
+  Harness harness;
+  fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+  auto done = fala::notch_cancel(harness.top(), kT0 + std::chrono::milliseconds(1));
+  CHECK(notice_is(done, [](const fala::Notice& notice) {
+    const auto* discarded = std::get_if<fala::NoticeDiscarded>(&notice);
+    return discarded != nullptr && discarded->why == fala::DiscardWhy::cancelled;
+  }));
+  CHECK(harness.speech.calls == 0);
+  CHECK(harness.mic.stops == 1);
+  CHECK(harness.field.writes == 0);
+  CHECK(harness.pasteboard.borrows == 0);
+  auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(2));
+  CHECK(tray.rows.empty());
+  check_audio_absent(harness, tray);
+  CHECK(std::string(fala::paint_notch(done).line) == "A tomada foi descartada.");
+}
+
+void check_closed_paths(const fala::Limits& limits) {
+  {
+    Harness harness;
+    harness.field.read_back = fala::ReadBack::impossible;
+    harness.field.still_result = fala::Still::moved;
+    auto done = toque(harness, kT0);
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      return std::holds_alternative<fala::NoticeHeld>(notice);
+    }));
+    CHECK(harness.field.stills == 1);
+    CHECK(harness.pasteboard.borrows == 0);
+    CHECK(harness.field.writes == 0);
+  }
+  {
+    Harness harness;
+    harness.field.read_back = fala::ReadBack::impossible;
+    harness.pasteboard.borrow_result = fala::BorrowOutcome::restored;
+    auto done = toque(harness, kT0);
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      return std::holds_alternative<fala::NoticeDelivered>(notice);
+    }));
+    CHECK(harness.pasteboard.borrows == 1);
+    CHECK(harness.field.writes == 0);
+    CHECK(harness.pasteboard.replaces == 0);
+  }
+  {
+    Harness harness;
+    harness.field.write_result = fala::WriteOutcome::failed;
+    auto done = toque(harness, kT0);
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      return std::holds_alternative<fala::NoticeHeld>(notice);
+    }));
+    CHECK(harness.pasteboard.borrows == 0);
+    auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+    CHECK(tray.rows.size() == 1);
+  }
+  {
+    Harness harness;
+    harness.field.mode = FakeField::Mode::password;
+    auto done = fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      return std::holds_alternative<fala::NoticePassword>(notice);
+    }));
+    CHECK(harness.mic.starts == 0);
+    CHECK(fala::window_view(harness.window(), kT0).rows.empty());
+    CHECK(std::string(fala::paint_notch(done).line) == "O Fala! não dita ali.");
+  }
+  {
+    Harness harness;
+    auto done = toque(harness, kT0);
+    auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+    const auto born = tray.rows[0].clip.born;
+    const auto id = tray.rows[0].clip.id;
+    auto again = fala::notch_cola(harness.top(), id, kT0 + std::chrono::seconds(5));
+    tray = fala::window_view(harness.window(), kT0 + std::chrono::seconds(5));
+    CHECK(tray.rows.size() == 1);
+    CHECK(tray.rows[0].clip.born == born);
+    CHECK(std::holds_alternative<fala::AccentPhrase>(again.accent));
+    (void)done;
+  }
+  {
+    Harness harness;
+    toque(harness, kT0);
+    auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+    const auto id = tray.rows[0].clip.id;
+    const auto born = tray.rows[0].clip.born;
+    harness.field.mode = FakeField::Mode::none;
+    const auto writes = harness.field.writes;
+    auto missed = fala::notch_cola(harness.top(), id, kT0 + std::chrono::seconds(4));
+    CHECK(std::string(fala::paint_notch(missed).line).empty());
+    CHECK(notice_is(missed, [](const fala::Notice& notice) {
+      return std::holds_alternative<fala::NoticeColaDidNotEnter>(notice);
+    }));
+    CHECK(harness.pasteboard.borrows == 0);
+    CHECK(harness.field.writes == writes);
+    tray = fala::window_view(harness.window(), kT0 + std::chrono::seconds(4));
+    CHECK(tray.rows[0].clip.born == born);
+  }
+  {
+    Harness harness;
+    harness.speech.hold = true;
+    auto writing = toque(harness, kT0);
+    CHECK(std::holds_alternative<fala::CardWriting>(writing.card));
+    CHECK(harness.paints == 0);
+    const auto starts = harness.mic.starts;
+    auto again = fala::notch_edge(harness.top(), fala::Edge::down, kT0 + std::chrono::milliseconds(4));
+    CHECK(std::holds_alternative<fala::CardWriting>(again.card));
+    CHECK(harness.mic.starts == starts);
+    const auto captures = harness.field.captures;
+    auto during = fala::notch_cola(harness.top(), 1, kT0 + std::chrono::milliseconds(5));
+    CHECK(std::holds_alternative<fala::CardWriting>(during.card));
+    CHECK(harness.field.captures == captures);
+    CHECK(seam_is("copy_while_writing", [&] { fala::window_copy(harness.window(), 1); }));
+    CHECK(harness.pasteboard.replaces == 0);
+  }
+  {
+    Harness harness;
+    harness.speech.hold = true;
+    toque(harness, kT0);
+    auto done = fala::notch_cancel(harness.top(), kT0 + std::chrono::milliseconds(4));
+    CHECK(harness.speech.abandons == 1);
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      const auto* discarded = std::get_if<fala::NoticeDiscarded>(&notice);
+      return discarded != nullptr && discarded->why == fala::DiscardWhy::cancelled;
+    }));
+    harness.speech.finish();
+    CHECK(fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(5)).rows.empty());
+    CHECK(harness.paints == 0);
+  }
+  {
+    Harness harness;
+    fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+    fala::window_view(harness.window(), kT0 + limits.ceiling());
+    auto done = fala::notch_edge(harness.top(), fala::Edge::up, kT0 + limits.ceiling());
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      return std::holds_alternative<fala::NoticeDelivered>(notice);
+    }));
+    CHECK(harness.speech.calls == 1);
+    CHECK(!fala::window_view(harness.window(), kT0 + limits.ceiling()).rows.empty());
+  }
+  {
+    Harness harness;
+    auto started = fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+    CHECK(std::holds_alternative<fala::RemainingHidden>(
+        std::get<fala::CardListening>(started.card).remaining));
+    auto later = fala::notch_edge(harness.top(), fala::Edge::up, kT0 + limits.show_remaining());
+    CHECK(std::holds_alternative<fala::RemainingLeft>(
+        std::get<fala::CardListening>(later.card).remaining));
+    const auto left = std::get<fala::RemainingLeft>(std::get<fala::CardListening>(later.card).remaining).left;
+    const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(left).count();
+    const auto painted = fala::paint_notch(later);
+    CHECK(std::string(painted.line) == "Ouvindo");
+    CHECK(painted.meta == "faltam " + std::to_string(seconds) + " s");
+    CHECK(harness.mic.stops == 0);
+  }
+  {
+    Harness harness;
+    CHECK(seam_is("classify", [&] {
+      fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::down, kT0);
+      fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::up, kT0 + std::chrono::milliseconds(1));
+    }));
+  }
+  {
+    Harness harness;
+    fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+    CHECK(seam_is("foreign_source", [&] {
+      fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::down, kT0 + std::chrono::milliseconds(1));
+    }));
+  }
+  {
+    Harness harness;
+    auto ignored = fala::shortcut_edge(harness.top(), kOther, fala::Edge::down, kT0);
+    CHECK(!ignored.consumed);
+    CHECK(harness.mic.starts == 0);
+  }
+  {
+    Harness harness;
+    harness.mic.quiet = true;
+    CHECK(seam_is("silence_path", [&] { toque(harness, kT0); }));
+    CHECK(harness.speech.calls == 0);
+  }
+  {
+    Harness harness;
+    harness.speech.kind = fala::TranscriptKind::nothing;
+    auto done = toque(harness, kT0);
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      const auto* discarded = std::get_if<fala::NoticeDiscarded>(&notice);
+      return discarded != nullptr && discarded->why == fala::DiscardWhy::empty_audio;
+    }));
+    CHECK(fala::window_view(harness.window(), kT0).rows.empty());
+    CHECK(std::string(fala::paint_notch(done).line) == "Não havia fala.");
+  }
+  {
+    Harness harness;
+    harness.speech.kind = fala::TranscriptKind::failed;
+    auto done = toque(harness, kT0);
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      const auto* discarded = std::get_if<fala::NoticeDiscarded>(&notice);
+      return discarded != nullptr && discarded->why == fala::DiscardWhy::model_failed;
+    }));
+    CHECK(std::string(fala::paint_notch(done).line) == "O modelo falhou.");
+  }
+  {
+    Harness harness;
+    harness.speech.kind = fala::TranscriptKind::marks_only;
+    CHECK(seam_is("marks_path", [&] { toque(harness, kT0); }));
+  }
+  {
+    Harness harness;
+    toque(harness, kT0);
+    auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+    const auto id = tray.rows[0].clip.id;
+    CHECK(fala::window_copy(harness.window(), id) == fala::CopyResult::replaced);
+    CHECK(harness.pasteboard.replaces == 1);
+    CHECK(harness.pasteboard.borrows == 0);
+    CHECK(fala::window_copy(harness.window(), id + 9) == fala::CopyResult::missing);
+    auto gone = fala::window_delete(harness.window(), id, kT0 + std::chrono::milliseconds(4));
+    CHECK(gone.rows.empty());
+    CHECK(harness.clips.saved.empty());
+  }
+  {
+    Harness harness;
+    auto tray = fala::window_shortcut(harness.window(), kOther, kT0);
+    CHECK(tray.shortcut == kOther);
+    CHECK(tray.listen.count(kOther) == 1);
+  }
+  {
+    const auto now = kT0 + limits.prazo() + std::chrono::hours(1);
+    Harness harness([&](Harness& self) {
+      self.clips.saved.push_back(fala::Clip{4, self.speech.make("velho"), kT0});
+    });
+    CHECK(fala::window_view(harness.window(), now).rows.empty());
+  }
+  {
+    Harness harness([&](Harness& self) {
+      for (std::size_t id = 1; id <= limits.teto() + 1; ++id) {
+        self.clips.saved.push_back(fala::Clip{id, self.speech.make("recorte"), kT0});
+      }
+    });
+    auto tray = fala::window_view(harness.window(), kT0);
+    CHECK(tray.rows.size() == limits.teto());
+    CHECK(tray.rows.front().clip.id == limits.teto() + 1);
+    CHECK(harness.clips.saved.size() == limits.teto());
+  }
+  {
+    Harness harness([&](Harness& self) {
+      self.clips.saved.push_back(fala::Clip{1, self.speech.make("velho"), kT0});
+      for (std::size_t id = 2; id <= limits.teto() + 1; ++id) {
+        self.clips.saved.push_back(
+            fala::Clip{id, self.speech.make("recorte"), kT0 + limits.prazo() + std::chrono::hours(1)});
+      }
+    });
+    const auto now = kT0 + limits.prazo() + std::chrono::hours(1);
+    CHECK(seam_is("same_instant_tie", [&] { fala::window_view(harness.window(), now); }));
+  }
+  {
+    Harness harness;
+    harness.models.is_ready = false;
+    CHECK(harness.gate().first_screen() == fala::FirstScreen::model);
+    const auto* model = std::get_if<fala::GateBlocked>(&harness.painted.gate);
+    CHECK(model != nullptr);
+    CHECK(model->missing.count(fala::Blocker::model) == 1);
+    CHECK(model->missing.size() == 1);
+    harness.models.is_ready = true;
+    harness.permissions.blockers = {fala::Blocker::microphone};
+    CHECK(harness.gate().first_screen() == fala::FirstScreen::permissions);
+    const auto* permission = std::get_if<fala::GateBlocked>(&harness.painted.gate);
+    CHECK(permission != nullptr);
+    CHECK(permission->missing.count(fala::Blocker::microphone) == 1);
+    CHECK(permission->missing.count(fala::Blocker::accessibility) == 0);
+    CHECK(permission->missing.count(fala::Blocker::input_monitoring) == 0);
+    harness.models.is_ready = false;
+    CHECK(seam_is("first_screen", [&] { harness.gate().first_screen(); }));
+  }
+  {
+    Harness harness;
+    harness.models.fetch_result = fala::FetchStart::failed;
+    auto picture = harness.gate().pull();
+    CHECK(std::holds_alternative<fala::GateFetchFailed>(picture.gate));
+  }
+  {
+    fala::Picture picture;
+    picture.card = fala::CardIdle{fala::NoticeColaDidNotEnter{1}};
+    CHECK(std::string(fala::paint_notch(picture).line).empty());
+  }
+  {
+    Harness harness;
+    CHECK(harness.clock.armed == 1);
+  }
+  {
+    Harness harness;
+    auto ignored = fala::tap_key(harness.top(), kOther, fala::Edge::down, kT0);
+    CHECK(!fala::swallowed(ignored));
+    CHECK(harness.mic.starts == 0);
+    auto started = fala::tap_key(harness.top(), kShortcut, fala::Edge::down, kT0);
+    CHECK(fala::swallowed(started));
+    auto done = fala::tap_escape(harness.top(), kT0 + std::chrono::milliseconds(1));
+    CHECK(notice_is(done, [](const fala::Notice& notice) {
+      const auto* discarded = std::get_if<fala::NoticeDiscarded>(&notice);
+      return discarded != nullptr && discarded->why == fala::DiscardWhy::cancelled;
+    }));
+  }
+  {
+    fala::GateBlocked both;
+    both.missing = {fala::Blocker::model, fala::Blocker::microphone};
+    auto blank = fala::paint_gate(both);
+    CHECK(blank.lines.empty());
+    CHECK(std::string(blank.control).empty());
+    fala::GateBlocked model;
+    model.missing = {fala::Blocker::model};
+    auto download = fala::paint_gate(model);
+    CHECK(download.lines.size() == 1);
+    CHECK(std::string(download.lines[0]) == "O Fala! precisa do modelo neste Mac.");
+    CHECK(std::string(download.control) == "Baixar");
+    fala::GateFetchFailed failed;
+    auto again = fala::paint_gate(failed);
+    CHECK(std::string(again.lines[0]) == "O download falhou.");
+    CHECK(std::string(again.control) == "Tentar de novo");
+  }
+  {
+    Harness harness;
+    harness.models.is_ready = false;
+    auto blocked = fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+    CHECK(harness.mic.starts == 0);
+    CHECK(std::holds_alternative<fala::GateBlocked>(blocked.gate));
+    CHECK(fala::window_view(harness.window(), kT0).rows.empty());
+  }
+  {
+    Harness harness;
+    harness.field.fail_write = true;
+    bool left = false;
+    try {
+      toque(harness, kT0);
+    } catch (const std::runtime_error&) {
+      left = true;
+    }
+    CHECK(left);
+    auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+    CHECK(tray.rows.size() == 1);
+    CHECK(harness.pasteboard.borrows == 0);
+    CHECK(!has_marker(tray.rows[0].clip.text.value()));
+  }
+  {
+    Harness harness;
+    harness.speech.hold = true;
+    auto writing = toque(harness, kT0);
+    CHECK(std::holds_alternative<fala::CardWriting>(writing.card));
+    CHECK(harness.paints == 0);
+    harness.speech.finish();
+    CHECK(harness.paints == 1);
+    CHECK(notice_is(harness.painted, [](const fala::Notice& notice) {
+      return std::holds_alternative<fala::NoticeDelivered>(notice);
+    }));
+  }
+  {
+    fala::Picture listening;
+    listening.card = fala::CardListening{};
+    listening.chime = true;
+    listening.accent = fala::AccentState{};
+    auto card = fala::paint_card(listening);
+    CHECK(std::string(card.ground) == "preto");
+    CHECK(card.fits_camera_line);
+    CHECK(card.chime);
+    CHECK(std::holds_alternative<fala::AccentState>(card.accent));
+    CHECK(std::string(card.line) == "Ouvindo");
+    listening.chime = false;
+    CHECK(!fala::paint_card(listening).chime);
+    fala::Picture writing;
+    writing.card = fala::CardWriting{};
+    writing.chime = false;
+    auto later = fala::paint_card(writing);
+    CHECK(!later.fits_camera_line);
+    CHECK(!later.chime);
+    CHECK(std::string(later.ground) == "preto");
+  }
+  {
+    Harness harness;
+    auto from_notch = fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+    Harness other;
+    auto from_menu = fala::menu_bar_edge(other.top(), fala::Edge::down, kT0);
+    CHECK(from_notch.chime && from_menu.chime);
+    CHECK(std::holds_alternative<fala::CardListening>(from_notch.card));
+    CHECK(std::holds_alternative<fala::CardListening>(from_menu.card));
+    CHECK(std::string(fala::paint_card(from_menu).line) == "Ouvindo");
+  }
+  {
+    Harness harness;
+    toque(harness, kT0);
+    auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
+    auto left = fala::window_remaining(tray);
+    CHECK(left.size() == tray.rows.size());
+    CHECK(left[0] == tray.rows[0].remaining);
+    CHECK(left[0] > fala::Duration::zero());
+    for (const auto& line : fala::window_lines(tray)) {
+      CHECK(line.find("perto") == std::string::npos);
+    }
+  }
+}
+
+}  // namespace
+
+int main() {
+  try {
+    check_limits();
+    check_delivered();
+    check_held();
+    check_discarded();
+    check_closed_paths(fala::Limits::read("docs/prd.md"));
+    const auto dir = std::filesystem::temp_directory_path() / "fala-dominio-bandeja";
+    std::filesystem::remove_all(dir);
+    {
+      fala::FileTray tray(dir);
+      Harness harness({}, &tray);
+      toque(harness, kT0);
+      CHECK(tray.load().size() == 1);
+      CHECK(tray.load()[0].text.value().find(kMarker) == std::string::npos);
+      const auto id = tray.load()[0].id;
+      fala::window_delete(harness.window(), id, kT0 + std::chrono::milliseconds(4));
+      CHECK(tray.load().empty());
+    }
+    std::filesystem::remove_all(dir);
+  } catch (const std::exception& error) {
+    std::cerr << "FAIL " << error.what() << "\n";
+    return 1;
+  }
+  if (g_fails != 0) {
+    std::cerr << g_fails << " checks failed\n";
+    return 1;
+  }
+  std::cout << "take_fake ok. delivered, held, discarded. audio is not in the clip.\n";
+  return 0;
+}

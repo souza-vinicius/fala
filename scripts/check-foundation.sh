@@ -23,6 +23,7 @@ need docs/adr/0002-bandeja-e-area-de-transferencia.md
 need docs/adr/0003-codigo-aberto-fora-da-loja.md
 need docs/adr/0004-option-direita-toque-e-segura.md
 need docs/decisions.tsv
+need LICENSE
 
 terms=(
   Recorte
@@ -108,6 +109,16 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git rev-parse --verify
   while IFS= read -r identity; do
     [[ $identity == "$expected" ]] || fail "commit committer must be ${expected}"
   done < <(git log --format='%cn <%ce>')
+fi
+
+grep -q "Apache License" LICENSE || fail "LICENSE missing Apache License"
+grep -q "Version 2.0" LICENSE || fail "LICENSE missing Version 2.0"
+
+if grep -RInE 'https?://' src | grep -v 'huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/'; then
+  fail "rede fora do download do modelo"
+fi
+if grep -RInE -i 'sentry|sparkle|crashpad|telemetry|telemetria' src; then
+  fail "telemetria ou relatório de falha"
 fi
 
 echo "foundation ok. files, terms, and headings are in place. a take is not proven."

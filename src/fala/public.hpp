@@ -1,0 +1,32 @@
+#pragma once
+
+#include "fala/types.hpp"
+
+namespace fala {
+
+class Top {
+ public:
+  virtual ~Top() = default;
+  virtual Picture gesture(Source source, Edge edge, Instant now) = 0;
+  virtual Picture cancel(Instant now) = 0;
+  virtual Picture cola(ClipId id, Instant now) = 0;
+};
+
+class TrayWindow {
+ public:
+  virtual ~TrayWindow() = default;
+  virtual TrayView view(Instant now) = 0;
+  virtual CopyResult copy(ClipId id) = 0;
+  // delete no mapa. delete é palavra da linguagem.
+  virtual TrayView erase(ClipId id, Instant now) = 0;
+  virtual TrayView set_shortcut(Key key, Instant now) = 0;
+};
+
+class Gate {
+ public:
+  virtual ~Gate() = default;
+  virtual Picture pull() = 0;
+  virtual FirstScreen first_screen() = 0;
+};
+
+}  // namespace fala

@@ -1,6 +1,6 @@
 # Arquitetura
 
-Mapa do app que ainda não existe. Não escolhe linguagem, toolkit nem o encaixe do Gemma. A prova nativa escolhe a stack. Os corpos ficam por implementar. As palavras do glossário valem aqui. O nome do aplicativo é Fala!.
+Mapa do aplicativo que a pessoa abre e que permanece aberto, com o ícone no Dock. Ele não abre no login. A prova nativa escolheu a stack. O registro está no ADR do Gemma. As palavras do glossário valem aqui. O nome do aplicativo é Fala!.
 
 O shell é um controle remoto. Atalho e notch, ou a barra de menus no lugar do notch, compartilham uma porta. A janela do Dock não começa tomada e não cola.
 
@@ -253,7 +253,8 @@ fn Field.still(token: FieldToken) -> here | moved
     = not implemented
 
 fn Field.write_and_read_back(token: FieldToken, text: PlainText) -> WriteOutcome
-    = not implemented
+    insere `text` no `location` do intervalo selecionado e lê o valor de volta.
+    Comprimento zero é o cursor. Comprimento maior é a seleção, que permanece.
 
 WriteOutcome = confirmed | failed | focus_moved | uncertain
 
@@ -449,15 +450,14 @@ Cada pergunta aberta é uma função. Preencher o corpo não reescreve a fase.
 | Notch e tecla encerram a tomada um do outro | `foreign_source(origin, incoming) -> ignore \| accept` |
 | Áudio vazio passa por Escrevendo | `silence_path(audio)` |
 | Texto que é só marca de controle | `marks_path()` |
-| Inserir ou substituir a seleção | o corpo de `Field.write_and_read_back` |
 | Frase quando a cola posterior falha | `cola_did_not_enter` não carrega frase |
 | Cola com o campo em senha | `cola_into_password()` |
 | Cópia da janela durante Escrevendo | `copy_while_writing(id)` |
-| O 31º recorte e o prazo no mesmo instante | `same_instant_tie()` |
+| O recorte acima do teto e o prazo no mesmo instante | `same_instant_tie()` |
 | Monitoramento de entrada depois que o atalho muda | o braço de `Permissions.missing` |
 | Qual tela vem primeiro | o braço dos dois faltando em `Gate.first_screen` |
 | Qual arquivo Gemma, se fica carregado, como roda | dentro de `Speech` e `Models` |
 | Quanto dura Escrevendo | `Card.writing` não tem duração |
 | Desenhar dentro do notch | o shell; a barra de menus chama o mesmo `Top` |
-| Como o processo sobe | não há tipo |
+| Como o processo sobe | aplicativo que a pessoa abre, com ícone no Dock, e que permanece aberto. Não entra no login |
 | Juntar áudio além do teto | não há função |

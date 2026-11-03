@@ -2,7 +2,7 @@
 
 ## Problema
 
-O Fala! tem documentos e não tem app. A prova de que o Gemma 4 com áudio roda num app nativo, e acerta português do Brasil, ainda não escolheu a linguagem nem o encaixe do modelo. O shell já está fixo: atalho, notch ou barra de menus, e a janela do Dock. O domínio também. Uma tomada passa de Ouvindo a Escrevendo e termina em Entregue, Guardada ou Descartada. O recorte vive na bandeja. A área de transferência é empréstimo, salvo quando a pessoa copia pela janela. O áudio não vai para o disco. Campo de senha não gera tomada. Janela do Fala! não é alvo. Fechar uma costura aqui fingiria que a prova já aconteceu.
+O Fala! tem documentos e o aplicativo que a pessoa abre. A prova nativa escolheu a linguagem e o encaixe: C++ e a biblioteca mtmd, com o arquivo nomeado no ADR do Gemma. O shell é atalho, notch ou barra de menus, e a janela do Dock. O domínio também. Uma tomada passa de Ouvindo a Escrevendo e termina em Entregue, Guardada ou Descartada. O recorte vive na bandeja. A área de transferência é empréstimo, salvo quando a pessoa copia pela janela. O áudio não vai para o disco. Campo de senha não gera tomada. Janela do Fala! não é alvo.
 
 ## Uso
 
@@ -54,10 +54,10 @@ Uma caixa de saída durável, que tenta a escrita de novo ao abrir. A nova tenta
 
 ## Perguntas abertas e riscos
 
-As costuras do mapa continuam perguntas: a linha em milissegundos, o encerramento cruzado, áudio vazio e Escrevendo, transcrição só de marca de controle, inserir ou substituir a seleção, a frase quando a cola falha, cola em campo de senha, cópia da janela durante Escrevendo, o prazo e o teto no mesmo instante, monitoramento de entrada depois que o atalho muda, e qual tela vem primeiro quando faltam o modelo e as permissões.
+As costuras do mapa continuam perguntas: a linha em milissegundos, o encerramento cruzado, áudio vazio e Escrevendo, transcrição só de marca de controle, a frase quando a cola falha, cola em campo de senha, cópia da janela durante Escrevendo, o prazo e o teto no mesmo instante, monitoramento de entrada depois que o atalho muda, e qual tela vem primeiro quando faltam o modelo e as permissões.
 
 Qual arquivo Gemma 4, se ele fica carregado, e como um app nativo o roda, moram em `Speech` e `Models`. Uma prova que devolver uma string crua consegue pular `PlainText` e colocar a marca de fim de turno no campo?
 
 ## Próximo passo
 
-A prova nativa, atrás de `Speech` e `Models`, com `gesture`, `commit` e `ranked` exercitados em portas falsas. Os corpos das costuras continuam sem implementação. Um alvo de app antes dessa prova escolheria a stack que o README deixou em aberto.
+A prova nativa, atrás de `Speech` e `Models`, com `gesture`, `commit` e `ranked` exercitados em portas falsas. A escrita no cursor está no corpo de `write_and_read_back`. As outras costuras continuam sem corpo.

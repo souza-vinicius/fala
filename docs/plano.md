@@ -2,7 +2,7 @@
 
 A ordem de implementação do Fala!. O mapa é `docs/arquitetura.md`. O comportamento é o PRD. Este arquivo diz o que vem antes do quê, e o que pode correr ao mesmo tempo.
 
-O projeto de app espera a prova. A prova escolhe a linguagem, o encaixe do Gemma e o arquivo. Até o registro dessa escolha, não há alvo de app. Números de prazo, teto e escuta ficam no PRD. Este plano não os copia.
+A prova nomeou a linguagem, o encaixe do Gemma e o arquivo. O registro está no ADR do Gemma e no README. O aplicativo é o que a pessoa abre. Números de prazo, teto e escuta ficam no PRD. Este plano não os copia.
 
 ## Ordem
 
@@ -108,7 +108,6 @@ Não estão em nenhuma etapa. Cada uma é a função já nomeada em `docs/arquit
 - `foreign_source`, o notch e a tecla encerrarem a tomada um do outro.
 - `silence_path`, se o áudio vazio aparece como Escrevendo.
 - `marks_path`, o texto que é só marca de controle.
-- Inserir ou substituir a seleção, no corpo de `write_and_read_back`.
 - A frase quando a cola não entra.
 - `cola_into_password`.
 - `copy_while_writing`.
@@ -116,7 +115,6 @@ Não estão em nenhuma etapa. Cada uma é a função já nomeada em `docs/arquit
 - Monitoramento de entrada depois que a pessoa troca a tecla.
 - Qual tela vem primeiro quando faltam o modelo e as permissões.
 - Se o modelo fica carregado, além da medida da prova.
-- Como o processo sobe.
 - Fala maior que o teto da escuta.
 
 ## Fora deste plano

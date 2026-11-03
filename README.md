@@ -2,7 +2,7 @@
 
 Ditado no Mac, com o modelo no aparelho. A pessoa fala e o texto entra no campo ativo. O mesmo texto fica um tempo na bandeja, no notch e no Dock.
 
-Ainda não há alvo de aplicativo neste repositório. Ninguém provou ainda que o Gemma 4 com áudio roda dentro de um app nativo no Mac, nem que acerta português do Brasil. Esse teste vem antes do projeto de app, porque a resposta escolhe a stack. A base abaixo trava o vocabulário, o que a primeira versão faz, e as decisões que custam desfazer.
+A prova nativa nomeou a stack. A linguagem é C++. O binding é a biblioteca mtmd do llama.cpp 0.8.0, build 12024. O arquivo é o Gemma 4 E4B em GGUF Q4_0, com o projetor multimodal BF16, de `ggml-org/gemma-4-E4B-it-GGUF`. O registro e as medidas da família estão em [docs/adr/0001-gemma-no-aparelho.md](docs/adr/0001-gemma-no-aparelho.md). O corpus e o comando estão em `proof/`. Manter o modelo carregado, além dessa medida, continua em aberto.
 
 ## Onde ler
 
@@ -16,3 +16,7 @@ Ainda não há alvo de aplicativo neste repositório. Ninguém provou ainda que 
 ## Conferir
 
 Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os termos e as seções estão no lugar. O comando não prova que uma tomada funciona.
+
+## Código
+
+`make` compila o código neste Mac e roda os testes. `make app` gera o Fala.app. A pessoa abre esse aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede é o download do modelo, quando a pessoa pede.
