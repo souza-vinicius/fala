@@ -1,6 +1,5 @@
 #include "fala/limits.hpp"
 #include "fala/root.hpp"
-#include "fala/seams.hpp"
 #include "ports/disk.hpp"
 #include "ports/machine.hpp"
 #include "ports/models.hpp"
@@ -401,7 +400,7 @@ void check_escape() {
   std::filesystem::remove_all(dir);
 }
 
-void check_silence_seam() {
+void check_silence() {
   const auto dir = std::filesystem::temp_directory_path() / "fala-etapa5-silencio";
   std::filesystem::remove_all(dir);
   class ZeroMic : public fala::Mic {
@@ -429,14 +428,14 @@ void check_silence_seam() {
   deps.clips = &tray;
   deps.clock = &clock;
   deps.default_shortcut = fala::right_option_key();
-  bool threw = false;
   auto surfaces = fala::open(deps, [](const fala::Picture&) {});
-  try {
-    notch_take(surfaces.top(), kT0);
-  } catch (const fala::OpenSeam& error) {
-    threw = std::string(error.what()) == "silence_path sem corpo";
-  }
-  CHECK(threw);
+  const auto picture = notch_take(surfaces.top(), kT0);
+  CHECK(discarded(picture));
+  const auto* idle = std::get_if<fala::CardIdle>(&picture.card);
+  CHECK(idle != nullptr);
+  const auto* notice = std::get_if<fala::NoticeDiscarded>(&idle->notice);
+  CHECK(notice != nullptr && notice->why == fala::DiscardWhy::empty_audio);
+  CHECK(tray.load().empty());
   std::filesystem::remove_all(dir);
 }
 
@@ -676,7 +675,7 @@ int main() {
     check_no_field();
     check_focus_moved();
     check_escape();
-    check_silence_seam();
+    check_silence();
     check_model_failed();
     check_writing_blocks_second_take();
     check_ceiling();
@@ -688,6 +687,6 @@ int main() {
     std::cerr << "FAIL " << error.what() << "\n";
     return 1;
   }
-  std::cout << "machine ok. corpus take delivered. stage 5 scenarios ran. silence_path has no body.\n";
+  std::cout << "machine ok. corpus take delivered. stage 5 scenarios ran. silence ends discarded.\n";
   return 0;
 }

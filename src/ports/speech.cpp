@@ -1,7 +1,5 @@
 #include "ports/speech.hpp"
 
-#include "fala/seams.hpp"
-
 #include <cctype>
 #include <chrono>
 #include <fcntl.h>
@@ -183,10 +181,7 @@ void finish_on_main(void* context) {
   if (!finish->alive->load()) {
     return;
   }
-  try {
-    finish->done(finish->id, std::move(finish->transcript));
-  } catch (const OpenSeam&) {
-  }
+  finish->done(finish->id, std::move(finish->transcript));
 }
 
 void deliver(const std::shared_ptr<std::atomic<bool>>& alive, std::function<void(TakeId, Transcript)> done,

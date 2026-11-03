@@ -94,6 +94,11 @@ NotchPaint paint_notch(const Picture& picture) {
     paint.control = "cola";
     return paint;
   }
+  if (const auto* missed = std::get_if<NoticeColaDidNotEnter>(&notice)) {
+    paint.line = "O texto não entrou no campo.";
+    paint.phrase = phrase_for(picture, missed->clip);
+    return paint;
+  }
   paint.line = idle_line(notice);
   return paint;
 }

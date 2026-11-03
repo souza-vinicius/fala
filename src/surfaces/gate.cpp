@@ -25,22 +25,25 @@ GateCopy paint_gate(const GateView& gate) {
     return copy;
   }
   const auto& missing = blocked->missing;
-  if (has(missing, Blocker::model) && permission(missing)) {
+  if (permission(missing)) {
+    if (has(missing, Blocker::microphone)) {
+      copy.lines.push_back("O microfone deixa o Fala! ouvir a tomada.");
+    }
+    if (has(missing, Blocker::accessibility)) {
+      copy.lines.push_back("A acessibilidade deixa o Fala! escrever no campo ativo.");
+    }
+    if (has(missing, Blocker::input_monitoring)) {
+      copy.lines.push_back("O monitoramento de entrada deixa o Fala! reconhecer a Option direita.");
+    }
+    if (has(missing, Blocker::model)) {
+      copy.lines.push_back("O Fala! precisa do modelo neste Mac.");
+      copy.control = "Baixar";
+    }
     return copy;
   }
   if (has(missing, Blocker::model)) {
     copy.lines.push_back("O Fala! precisa do modelo neste Mac.");
     copy.control = "Baixar";
-    return copy;
-  }
-  if (has(missing, Blocker::microphone)) {
-    copy.lines.push_back("O microfone deixa o Fala! ouvir a tomada.");
-  }
-  if (has(missing, Blocker::accessibility)) {
-    copy.lines.push_back("A acessibilidade deixa o Fala! escrever no campo ativo.");
-  }
-  if (has(missing, Blocker::input_monitoring)) {
-    copy.lines.push_back("O monitoramento de entrada deixa o Fala! reconhecer a Option direita.");
   }
   return copy;
 }

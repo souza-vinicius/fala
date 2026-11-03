@@ -12,7 +12,6 @@ banned_headers = (
     "ports.hpp",
     "engine.hpp",
     "root.hpp",
-    "seams.hpp",
     "limits.hpp",
 )
 banned_words = (

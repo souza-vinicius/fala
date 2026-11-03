@@ -2,7 +2,6 @@
 
 #include "fala/limits.hpp"
 #include "fala/root.hpp"
-#include "fala/seams.hpp"
 
 namespace fala {
 

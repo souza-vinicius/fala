@@ -13,6 +13,8 @@ bool newer(const Clip& a, const Clip& b) {
   return a.id > b.id;
 }
 
+constexpr Duration kHold{300};
+
 class Depth {
  public:
   explicit Depth(int& depth) : depth_(depth) { ++depth_; }
@@ -59,9 +61,12 @@ Picture Engine::gesture(Source source, Edge edge, Instant now) {
     pic.consumed = true;
     return pic;
   }
-  if (auto* listening = std::get_if<PhaseListening>(&state_.phase)) {
+  if (const auto* listening = std::get_if<PhaseListening>(&state_.phase)) {
     if (!(source == listening->origin)) {
-      foreign_source(listening->origin, source);
+      end_listening(now);
+      auto pic = picture(false, accent);
+      pic.consumed = true;
+      return pic;
     }
   }
   if (std::holds_alternative<PhaseIdle>(state_.phase) && edge == Edge::up) {
@@ -109,7 +114,12 @@ Picture Engine::gesture(Source source, Edge edge, Instant now) {
     if (source.kind == Source::Kind::notch) {
       listening->press = PressArmed{};
     } else if (const auto* holding = std::get_if<PressHolding>(&listening->press)) {
-      classify(holding->down_at, now);
+      const auto down_at = holding->down_at;
+      if (age(now, down_at) >= kHold) {
+        end_listening(now);
+      } else {
+        listening->press = PressArmed{};
+      }
     }
     auto pic = picture(false, accent);
     pic.consumed = true;
@@ -151,7 +161,12 @@ Picture Engine::cola(ClipId id, Instant now) {
   const PlainText text = clip->text;
   auto captured = deps_.field->capture();
   if (std::holds_alternative<CapturePassword>(captured)) {
-    cola_into_password();
+    if (std::holds_alternative<PhaseListening>(state_.phase)) {
+      auto dropped = deps_.mic->stop();
+      (void)dropped;
+    }
+    state_.phase = PhaseIdle{NoticePassword{}};
+    return picture(false, AccentQuiet{});
   }
   Accent accent = AccentQuiet{};
   switch (commit(text, std::get<Aim>(captured))) {
@@ -184,9 +199,6 @@ TrayView Engine::view(Instant now) {
 CopyResult Engine::copy(ClipId id) {
   Depth depth(depth_);
   advance(now_);
-  if (std::holds_alternative<PhaseWriting>(state_.phase)) {
-    copy_while_writing(id);
-  }
   const Clip* clip = find(id);
   if (clip == nullptr) {
     return CopyResult::missing;
@@ -240,24 +252,20 @@ FirstScreen Engine::first_screen() {
   const bool permission = missing.count(Blocker::microphone) != 0 ||
                           missing.count(Blocker::accessibility) != 0 ||
                           missing.count(Blocker::input_monitoring) != 0;
-  if (model && permission) {
-    seam("first_screen");
-  }
   auto paint = [&] {
     if (draw_) {
       draw_(picture(false, AccentQuiet{}));
     }
   };
+  if (permission) {
+    gate_ = GateBlocked{std::move(missing)};
+    paint();
+    return FirstScreen::permissions;
+  }
   if (model) {
     gate_ = GateBlocked{{Blocker::model}};
     paint();
     return FirstScreen::model;
-  }
-  if (permission) {
-    missing.erase(Blocker::model);
-    gate_ = GateBlocked{std::move(missing)};
-    paint();
-    return FirstScreen::permissions;
   }
   return FirstScreen::none;
 }
@@ -266,22 +274,12 @@ void Engine::refresh_gate() {
   if (!std::holds_alternative<GateBlocked>(gate_)) {
     return;
   }
-  try {
-    auto missing = blockers(Source::from_key(state_.shortcut));
-    const bool model = missing.count(Blocker::model) != 0;
-    const bool permission = missing.count(Blocker::microphone) != 0 ||
-                            missing.count(Blocker::accessibility) != 0 ||
-                            missing.count(Blocker::input_monitoring) != 0;
-    if (model && permission) {
-      return;
-    }
-    if (missing.empty()) {
-      gate_ = GateClear{};
-      return;
-    }
-    gate_ = GateBlocked{std::move(missing)};
-  } catch (const OpenSeam&) {
+  auto missing = blockers(Source::from_key(state_.shortcut));
+  if (missing.empty()) {
+    gate_ = GateClear{};
+    return;
   }
+  gate_ = GateBlocked{std::move(missing)};
 }
 
 Picture Engine::picture(bool chime, Accent accent) const {
@@ -338,13 +336,9 @@ void Engine::end_listening(Instant now) {
   const Aim aim = listening->aim;
   Audio audio = deps_.mic->stop();
   if (deps_.mic->silent(audio)) {
-    PhaseWriting writing;
-    writing.id = id;
-    writing.since = now;
-    writing.aim = aim;
-    writing.buffer = BufferHere{std::move(audio)};
-    state_.phase = std::move(writing);
-    silence_path(std::get<BufferHere>(std::get<PhaseWriting>(state_.phase).buffer).audio);
+    audio = Audio{};
+    state_.phase = PhaseIdle{NoticeDiscarded{DiscardWhy::empty_audio}};
+    return;
   }
   Cancel cancel{id};
   PhaseWriting writing;
@@ -380,12 +374,10 @@ void Engine::on_transcript(TakeId id, Transcript transcript) {
     }
     return;
   }
-  if (transcript.kind == TranscriptKind::failed) {
-    state_.phase = PhaseIdle{NoticeDiscarded{DiscardWhy::model_failed}};
-  } else if (transcript.kind == TranscriptKind::nothing) {
+  if (transcript.kind == TranscriptKind::nothing) {
     state_.phase = PhaseIdle{NoticeDiscarded{DiscardWhy::empty_audio}};
   } else {
-    marks_path();
+    state_.phase = PhaseIdle{NoticeDiscarded{DiscardWhy::model_failed}};
   }
   if (depth_ == 0 && draw_) {
     draw_(picture(false, AccentState{}));
@@ -433,15 +425,6 @@ const Clip* Engine::find(ClipId id) const {
 
 void Engine::prune(Instant now) {
   auto& clips = state_.tray.clips;
-  bool past = false;
-  for (const auto& clip : clips) {
-    if (age(now, clip.born) >= limits_.prazo()) {
-      past = true;
-    }
-  }
-  if (past && clips.size() > limits_.teto()) {
-    same_instant_tie();
-  }
   clips.erase(std::remove_if(clips.begin(), clips.end(),
                              [&](const Clip& clip) { return age(now, clip.born) >= limits_.prazo(); }),
               clips.end());

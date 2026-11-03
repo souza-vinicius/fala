@@ -1,5 +1,4 @@
 #include "fala/ports.hpp"
-#include "fala/seams.hpp"
 #include "ports/disk.hpp"
 #include "ports/field.hpp"
 #include "ports/mic.hpp"
@@ -15,7 +14,6 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include <iostream>
 #include <spawn.h>
 #include <string>
@@ -47,17 +45,6 @@ fala::PlainText text_of(const std::string& value) {
     throw std::runtime_error("plain recusou");
   }
   return *text;
-}
-
-bool seam_is(const char* name, const std::function<void()>& fn) {
-  try {
-    fn();
-  } catch (const fala::OpenSeam& error) {
-    return std::string(error.what()) == std::string(name) + " sem corpo";
-  } catch (...) {
-    return false;
-  }
-  return false;
 }
 
 struct TempDir {
@@ -161,9 +148,12 @@ void check_permissions() {
   const auto listening = fala::blockers_for(fala::Source::from_key(right), right, right, true, true, false);
   CHECK(listening.count(fala::Blocker::input_monitoring) == 1);
   CHECK(listening.count(fala::Blocker::microphone) == 0);
-  CHECK(seam_is("input_monitoring", [&] {
-    fala::blockers_for(fala::Source::from_key(fala::Key{9}), fala::Key{9}, right, true, true, true);
-  }));
+  const auto changed =
+      fala::blockers_for(fala::Source::from_key(fala::Key{9}), fala::Key{9}, right, true, true, true);
+  CHECK(changed.empty());
+  const auto changed_quiet =
+      fala::blockers_for(fala::Source::from_key(fala::Key{9}), fala::Key{9}, right, true, true, false);
+  CHECK(changed_quiet.count(fala::Blocker::input_monitoring) == 1);
 }
 
 void check_models(const TempDir& temp) {

@@ -6,7 +6,6 @@
 #import <QuartzCore/QuartzCore.h>
 
 #include "fala/root.hpp"
-#include "fala/seams.hpp"
 #include "ports/disk.hpp"
 #include "ports/machine.hpp"
 #include "ports/pasteboard.hpp"
@@ -19,6 +18,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -27,6 +27,8 @@ namespace {
 
 class RunClock : public fala::Clock {
  public:
+  std::function<void(const char*)> on_fault;
+
   void every(fala::Duration interval, std::function<void(fala::Instant)> fire) override {
     fire_ = std::move(fire);
     if (timer != nil) {
@@ -41,7 +43,18 @@ class RunClock : public fala::Clock {
                                                 }
                                                 try {
                                                   fire_(std::chrono::system_clock::now());
-                                                } catch (const fala::OpenSeam&) {
+                                                } catch (const std::exception& error) {
+                                                  if (on_fault) {
+                                                    on_fault(error.what());
+                                                  } else {
+                                                    NSLog(@"Fala! %s", error.what());
+                                                  }
+                                                } catch (...) {
+                                                  if (on_fault) {
+                                                    on_fault("erro inesperado");
+                                                  } else {
+                                                    NSLog(@"Fala! erro inesperado");
+                                                  }
                                                 }
                                               }];
   }
@@ -296,6 +309,7 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   fala::Picture shown;
   pid_t frontPid;
   CFMachPortRef tapPort;
+  BOOL recovering;
 }
 
 - (fala::Top&)top {
@@ -329,10 +343,34 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   }
 }
 
+- (void)logFault:(const char*)what {
+  NSLog(@"Fala! %s", what != nullptr && what[0] != '\0' ? what : "erro inesperado");
+}
+
+- (void)recoverCard {
+  if (recovering || surfaces.impl == nullptr) {
+    return;
+  }
+  recovering = YES;
+  try {
+    [self showPicture:[self top].cancel([self now])];
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+  }
+  recovering = NO;
+}
+
 - (void)attempt:(fala::Picture (^)())body {
   try {
     [self showPicture:body()];
-  } catch (const fala::OpenSeam&) {
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
   }
 }
 
@@ -714,7 +752,13 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   fala::TrayView view;
   try {
     view = fala::window_view(surfaces.window(), [self now]);
-  } catch (const fala::OpenSeam&) {
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+    return;
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
     return;
   }
   NSStackView* stack = [[NSStackView alloc] init];
@@ -901,7 +945,14 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
 - (void)copyClip:(id)sender {
   try {
     fala::window_copy(surfaces.window(), static_cast<fala::ClipId>([sender tag]));
-  } catch (const fala::OpenSeam&) {
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+    return;
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
+    return;
   }
   [self fillBandeja];
 }
@@ -909,7 +960,14 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
 - (void)eraseClip:(id)sender {
   try {
     fala::window_delete(surfaces.window(), static_cast<fala::ClipId>([sender tag]), [self now]);
-  } catch (const fala::OpenSeam&) {
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+    return;
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
+    return;
   }
   [self fillBandeja];
 }
@@ -919,7 +977,14 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   try {
     const auto view = fala::window_shortcut(surfaces.window(), key, [self now]);
     listen = view.listen;
-  } catch (const fala::OpenSeam&) {
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+    return;
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
+    return;
   }
   [self fillBandeja];
 }
@@ -962,14 +1027,19 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
     return event;
   }
   fala::Picture picture;
-  BOOL threw = NO;
   try {
     picture = fala::shortcut_edge([self top], fala::Key{code}, edge, [self now]);
     [self showPicture:picture];
-  } catch (const fala::OpenSeam&) {
-    threw = YES;
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+    return event;
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
+    return event;
   }
-  if (!threw && picture.consumed) {
+  if (picture.consumed) {
     return nil;
   }
   return event;
@@ -1062,6 +1132,10 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
     }
   }
   clock = std::make_unique<RunClock>();
+  clock->on_fault = [self](const char* what) {
+    [self logFault:what];
+    [self recoverCard];
+  };
   machine = std::make_unique<fala::Machine>(models, binary, fala::tray_directory(home),
                                            std::string(NSPasteboardNameGeneral.UTF8String));
   auto deps = machine->deps();
@@ -1071,7 +1145,12 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   [self attempt:^fala::Picture { return [self top].cancel([self now]); }];
   try {
     (void)surfaces.gate().first_screen();
-  } catch (const fala::OpenSeam&) {
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
   }
 }
 
