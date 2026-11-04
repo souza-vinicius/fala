@@ -755,6 +755,56 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   [self setNeedsDisplay:YES];
 }
 
+- (void)drawHudTyping {
+  const CGFloat y = 16.5;
+  const CGFloat x0 = NSWidth(self.bounds) - 13 - 18;
+  for (int index = 0; index < 3; ++index) {
+    CGFloat opacity = 1;
+    CGFloat dy = 0;
+    if (self.animates) {
+      const double shift = index * 0.14;
+      const double turn = std::fmod(CACurrentMediaTime() - shift + fala_ui::kTyping, fala_ui::kTyping) / fala_ui::kTyping;
+      const double amount = 0.5 - 0.5 * std::cos(turn * 2 * M_PI);
+      opacity = 0.3 + amount * 0.65;
+      dy = -amount;
+    }
+    const NSRect mark = NSMakeRect(x0 + index * 7, y + dy, 4, 4);
+    [alpha(fala_ui::Cream(), 0.55 * opacity) setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:mark] fill];
+  }
+}
+
+- (void)drawStatusMark {
+  const BOOL listening = std::holds_alternative<fala::CardListening>(picture_.card);
+  const BOOL writing = std::holds_alternative<fala::CardWriting>(picture_.card);
+  if (listening || writing) {
+    CGFloat opacity = 1;
+    CGFloat scale = 1;
+    if (self.animates) {
+      const CGFloat amount = pulseAmount(CACurrentMediaTime());
+      opacity = 1 - amount * 0.55;
+      scale = 1 - amount * 0.22;
+    }
+    dot(NSMakeRect(13, 15.5, 6, 6), fala_ui::Ember(), opacity, scale);
+  }
+  if (writing) {
+    [self drawHudTyping];
+  }
+  const auto* idle = std::get_if<fala::CardIdle>(&picture_.card);
+  if (idle == nullptr) {
+    return;
+  }
+  if (std::holds_alternative<fala::NoticeDelivered>(idle->notice)) {
+    FalaCheck(NSMakeRect(13, 11, 15, 15));
+  } else if (std::holds_alternative<fala::NoticeHeld>(idle->notice) ||
+             std::holds_alternative<fala::NoticeColaDidNotEnter>(idle->notice) ||
+             std::holds_alternative<fala::NoticeDiscarded>(idle->notice)) {
+    dot(NSMakeRect(13, 15.5, 6, 6), alpha(fala_ui::Cream(), 0.34), 1, 1);
+  } else if (std::holds_alternative<fala::NoticePassword>(idle->notice)) {
+    FalaLock(NSMakeRect(13, 11, 16, 16));
+  }
+}
+
 - (NSSize)fittedSize {
   if (std::holds_alternative<fala::CardListening>(picture_.card)) {
     return NSMakeSize(238, 67);
@@ -854,6 +904,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
       lineY = 32;
     }
   }
+  [self drawStatusMark];
   FalaDrawText(title, titleX, titleY, FalaFont(12, 600, NO, NO), fala_ui::TitleInk(), 15, 0);
   if (meta.length > 0) {
     NSFont* metaFont = FalaFont(10.5, 400, NO, YES);
