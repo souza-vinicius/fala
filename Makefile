@@ -60,12 +60,15 @@ $(LLAMA_BUILD)/.stamp: $(LLAMA_SRC)/CMakeLists.txt
 
 llama-libs: $(LLAMA_BUILD)/.stamp
 
-Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist src/shell/Fala.entitlements \
+SHELL_MM := src/shell/main.mm src/shell/draw.mm src/shell/card_view.mm src/shell/tray_window.mm src/shell/menu_bar.mm
+
+Fala.app/Contents/MacOS/Fala: Makefile $(SHELL_MM) src/shell/tokens.h src/shell/draw.h src/shell/card_view.h \
+	src/shell/tray_window.h src/shell/menu_bar.h src/shell/Info.plist src/shell/Fala.entitlements \
 	$(PORT_CXX) $(PORT_MM) src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp $(LLAMA_BUILD)/.stamp
 	mkdir -p Fala.app/Contents/MacOS
-	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o Fala.app/Contents/MacOS/Fala src/shell/main.mm \
+	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o Fala.app/Contents/MacOS/Fala $(SHELL_MM) \
 		src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)

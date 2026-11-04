@@ -117,6 +117,8 @@ struct Picture {
   GateView gate;
   bool consumed = false;
   std::set<Key> listen;
+  // Tamanho da bandeja inteira. `front` é só o prefixo que o cartão mostra.
+  std::size_t tray_count = 0;
 };
 
 struct Row {

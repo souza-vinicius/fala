@@ -287,6 +287,7 @@ Picture Engine::picture(bool chime, Accent accent) const {
   out.listen = listen_keys();
   auto clips = state_.tray.clips;
   std::sort(clips.begin(), clips.end(), newer);
+  out.tray_count = clips.size();
   const auto count = std::min(limits_.card(), clips.size());
   out.front.assign(clips.begin(), clips.begin() + static_cast<std::ptrdiff_t>(count));
   if (const auto* listening = std::get_if<PhaseListening>(&state_.phase)) {
