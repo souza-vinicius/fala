@@ -490,7 +490,10 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   if (kind == GateKind::permissions) {
     const auto copy = fala::paint_gate(picture_.gate);
     const auto rows = std::max<std::size_t>(copy.lines.size(), 1);
-    const CGFloat css = 38 + 23 + 17 + 1 + static_cast<CGFloat>(rows) * 55 + 17 + 32 + 20 + 1;
+    CGFloat css = 38 + 23 + 17 + 1 + static_cast<CGFloat>(rows) * 55 + 20 + 1;
+    if (copy.control != nullptr && copy.control[0] != '\0') {
+      css += 17 + 32;
+    }
     return NSMakeSize(fala_ui::kPermsW, std::lround(css));
   }
   NSString* title = @"O Fala! precisa do modelo neste Mac.";

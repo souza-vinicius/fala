@@ -244,9 +244,7 @@ function expressaoCena(estado) {
     const barra = document.querySelector('#permsWindow .fw-title');
     if (barra) barra.textContent = 'Fala!';
     cobre('#permsWindow .switch', '#f7f1e5');
-    cobre('#permsContinue', '#f7f1e5');
-    const contagem = document.getElementById('permsCount');
-    if (contagem) contagem.textContent = '';
+    esconde('#permsWindow .perms-foot');
   }
   if (copia === 'senha') {
     const titulo = document.querySelector('#notch .n-title');
