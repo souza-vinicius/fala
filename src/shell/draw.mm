@@ -137,6 +137,30 @@ NSArray<NSString*>* FalaWrap(NSString* text, NSFont* font, CGFloat width, CGFloa
   return lines;
 }
 
+NSArray<NSString*>* FalaBalance(NSString* text, NSFont* font, CGFloat width, CGFloat tracking) {
+  NSArray<NSString*>* full = FalaWrap(text, font, width, tracking);
+  if (full.count <= 1) {
+    return full;
+  }
+  CGFloat narrow = 0;
+  for (NSString* word in [text componentsSeparatedByString:@" "]) {
+    narrow = std::max(narrow, FalaMeasure(word, font, tracking).width);
+  }
+  CGFloat wide = width;
+  if (narrow >= wide) {
+    return full;
+  }
+  for (int step = 0; step < 18; ++step) {
+    const CGFloat mid = (narrow + wide) / 2.0;
+    if (FalaWrap(text, font, mid, tracking).count > full.count) {
+      narrow = mid;
+    } else {
+      wide = mid;
+    }
+  }
+  return FalaWrap(text, font, wide, tracking);
+}
+
 void FalaPrepare(CGContextRef context) {
   CGContextSetShouldSmoothFonts(context, false);
   CGContextSetAllowsFontSmoothing(context, false);
@@ -172,6 +196,11 @@ void FalaFill(NSBezierPath* path, NSColor* color) {
   [path fill];
 }
 
+void FalaFillRect(NSRect rect, NSColor* color) {
+  [color setFill];
+  NSRectFillUsingOperation(rect, NSCompositingOperationSourceOver);
+}
+
 void FalaStroke(NSBezierPath* path, NSColor* color, CGFloat width) {
   [color setStroke];
   path.lineWidth = width;
@@ -193,14 +222,13 @@ NSRect FalaDrawChrome(NSRect bounds, NSString* side) {
   [shape addClip];
   FalaFill(shape, fala_ui::Paper());
   [fala_ui::Titlebar() setFill];
-  NSRectFill(NSMakeRect(1, 1, NSWidth(bounds) - 2, fala_ui::kTitlebar));
-  [fala_ui::PaperLine() setFill];
-  NSRectFill(NSMakeRect(1, 1 + fala_ui::kTitlebar, NSWidth(bounds) - 2, 1));
+  NSRectFill(NSMakeRect(0, 1, NSWidth(bounds), 36));
+  FalaFillRect(NSMakeRect(0, 37, NSWidth(bounds), 1), fala_ui::TitlebarLine());
   FalaTraffic(13, 13.5);
   NSFont* titleFont = FalaFont(13, 400, YES, NO);
   NSString* title = @"Fala!";
   const CGSize titleSize = FalaMeasure(title, titleFont, 0.13);
-  FalaDrawText(title, NSMidX(bounds) - titleSize.width / 2.0, 10.5, titleFont, fala_ui::Hex(0x4A4337), 17, 0.13);
+  FalaDrawText(title, NSMidX(bounds) - titleSize.width / 2.0, 11, titleFont, fala_ui::Hex(0x4A4337), 17, 0.13);
   if (side.length > 0) {
     NSFont* sideFont = FalaFont(9, 400, NO, NO);
     const CGFloat tracking = 0.9;

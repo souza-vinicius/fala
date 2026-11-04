@@ -23,6 +23,7 @@ inline NSColor* EmberStrong() { return Hex(0xF07A52); }
 inline NSColor* EmberSoft() { return Hex(0xED6A43, 0.16); }
 inline NSColor* Paper() { return Hex(0xF7F1E5); }
 inline NSColor* Titlebar() { return Hex(0xF0E9DB); }
+inline NSColor* TitlebarLine() { return Hex(0xDCD5C7); }
 inline NSColor* Heading() { return Hex(0x241F19); }
 inline NSColor* PaperLine() { return Hex(0x2B241A, 0.10); }
 inline NSColor* WindowBorder() { return Hex(0x000000, 0.28); }

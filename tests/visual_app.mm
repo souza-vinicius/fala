@@ -140,7 +140,7 @@ BOOL saveView(NSView* view, NSSize size, NSString* path) {
                                                   bytesPerRow:0
                                                  bitsPerPixel:0];
     rep.size = size;
-    [rep setColorSpace:[NSColorSpace sRGBColorSpace]];
+    rep = [rep bitmapImageRepByRetaggingWithColorSpace:[NSColorSpace sRGBColorSpace]];
   }
   [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
   NSData* data = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];

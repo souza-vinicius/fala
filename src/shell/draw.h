@@ -12,11 +12,13 @@ void FalaDrawText(NSString* text, CGFloat x, CGFloat boxY, NSFont* font, NSColor
 void FalaDrawCentered(NSString* text, NSRect box, NSFont* font, NSColor* color, CGFloat tracking);
 NSString* FalaKeyName(uint64_t key);
 NSArray<NSString*>* FalaWrap(NSString* text, NSFont* font, CGFloat width, CGFloat tracking);
+NSArray<NSString*>* FalaBalance(NSString* text, NSFont* font, CGFloat width, CGFloat tracking);
 void FalaPrepare(CGContextRef context);
 
 NSBezierPath* FalaBottomRound(NSRect rect, CGFloat radius);
 NSBezierPath* FalaRound(NSRect rect, CGFloat radius);
 void FalaFill(NSBezierPath* path, NSColor* color);
+void FalaFillRect(NSRect rect, NSColor* color);
 void FalaStroke(NSBezierPath* path, NSColor* color, CGFloat width);
 
 NSRect FalaDrawChrome(NSRect bounds, NSString* side);
