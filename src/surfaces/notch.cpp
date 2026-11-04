@@ -6,30 +6,6 @@
 namespace fala {
 namespace {
 
-const char* idle_line(Notice notice) {
-  if (std::holds_alternative<NoticeDelivered>(notice)) {
-    return "Entregue";
-  }
-  if (std::holds_alternative<NoticeHeld>(notice)) {
-    return "O texto não entrou no campo.";
-  }
-  if (const auto* discarded = std::get_if<NoticeDiscarded>(&notice)) {
-    switch (discarded->why) {
-      case DiscardWhy::cancelled:
-        return "A tomada foi descartada.";
-      case DiscardWhy::empty_audio:
-        return "Não havia fala.";
-      case DiscardWhy::model_failed:
-        return "O modelo falhou.";
-    }
-    return "";
-  }
-  if (std::holds_alternative<NoticePassword>(notice)) {
-    return "O Fala! não dita ali.";
-  }
-  return "";
-}
-
 std::string phrase_for(const Picture& picture, ClipId id) {
   for (const auto& clip : picture.front) {
     if (clip.id == id) {
@@ -68,6 +44,8 @@ NotchPaint paint_notch(const Picture& picture) {
     paint.heard = listening->heard;
     if (const auto* left = std::get_if<RemainingLeft>(&listening->remaining)) {
       paint.meta = remaining_meta(left->left);
+    } else {
+      paint.meta = "até 30 s";
     }
     return paint;
   }
@@ -85,21 +63,57 @@ NotchPaint paint_notch(const Picture& picture) {
     paint.line = "Entregue";
     paint.meta = "no campo ativo";
     paint.phrase = phrase_for(picture, delivered->clip);
+    paint.foot_left = "Recorte na bandeja";
+    paint.foot_right = "24 h";
     return paint;
   }
   if (const auto* held = std::get_if<NoticeHeld>(&notice)) {
-    paint.line = "O texto não entrou no campo.";
+    paint.line = "Guardada";
+    paint.meta = "não entrou";
     paint.sub = "O texto ficou na bandeja.";
     paint.phrase = phrase_for(picture, held->clip);
     paint.control = "cola";
     return paint;
   }
   if (const auto* missed = std::get_if<NoticeColaDidNotEnter>(&notice)) {
-    paint.line = "O texto não entrou no campo.";
+    paint.line = "Guardada";
+    paint.meta = "não entrou";
+    paint.sub = "O texto ficou na bandeja.";
     paint.phrase = phrase_for(picture, missed->clip);
+    paint.control = "cola";
     return paint;
   }
-  paint.line = idle_line(notice);
+  if (const auto* discarded = std::get_if<NoticeDiscarded>(&notice)) {
+    paint.line = "Descartada";
+    switch (discarded->why) {
+      case DiscardWhy::cancelled:
+        paint.meta = "Esc";
+        paint.phrase = "Esc antes do fim. Nada entrou no campo ativo.";
+        paint.foot_left = "O áudio não fica.";
+        paint.foot_right = "sem conta";
+        break;
+      case DiscardWhy::empty_audio:
+        paint.meta = "áudio vazio";
+        paint.phrase = "O áudio veio vazio. Nada entrou no campo ativo.";
+        paint.foot_left = "O áudio não fica.";
+        paint.foot_right = "sem conta";
+        break;
+      case DiscardWhy::model_failed:
+        paint.meta = "modelo";
+        paint.phrase = "O modelo falhou.";
+        paint.sub = "Nada entrou no campo ativo.";
+        paint.control = "Tentar de novo";
+        break;
+    }
+    return paint;
+  }
+  if (std::holds_alternative<NoticePassword>(notice)) {
+    paint.line = "Campo de senha";
+    paint.meta = "sem tomada";
+    paint.phrase = "O Fala! não abre tomada em campos de senha.";
+    paint.sub = "O texto não entra. O áudio não fica.";
+    return paint;
+  }
   return paint;
 }
 
@@ -112,6 +126,8 @@ CardPaint paint_card(const Picture& picture) {
   card.phrase = line.phrase;
   card.sub = line.sub;
   card.control = line.control;
+  card.foot_left = line.foot_left;
+  card.foot_right = line.foot_right;
   card.heard = line.heard;
   card.lens = line.lens;
   card.chime = picture.chime;

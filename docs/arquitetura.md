@@ -422,7 +422,7 @@ cola(id, now):
         aim -> match commit(clip.text, aim):
             delivered -> accent = phrase(id)
             held      -> notice = cola_did_not_enter { id }
-                       a frase é "O texto não entrou no campo."
+                       o cartão é o de Guardada: "O texto ficou na bandeja."
 
 copy(id):
     text = Tray.find(id)
@@ -468,7 +468,7 @@ O dono fechou o corpo. O requisito está no PRD. Este mapa descreve a função.
 | Origem cruzada | `foreign_source` aceita. Durante Ouvindo, tecla ou notch diferentes da origem chamam `end_listening`. O mesmo gesto não começa outra tomada. |
 | Áudio sem fala | `silence_path` solta o áudio e deixa idle discarded empty_audio. Não passa por Escrevendo e não chama `Speech`. |
 | Só marcas de controle | `marks_path` deixa idle discarded model_failed. Não há `admit`. |
-| Cola que não entra | `cola_did_not_enter` pinta "O texto não entrou no campo." |
+| Cola que não entra | `cola_did_not_enter` pinta o cartão Guardada, com "O texto ficou na bandeja." |
 | Cola em senha | `cola_into_password` deixa o aviso password. Não escreve e não chama `Pasteboard`. |
 | Cópia durante Escrevendo | `copy_while_writing` é o `copy` normal: `Pasteboard.replace` e `replaced`. |
 | Prazo e teto no mesmo passe | `same_instant_tie` remove primeiro quem passou do prazo e depois aplica o teto. |

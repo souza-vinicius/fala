@@ -67,6 +67,7 @@ constexpr CGFloat kShadowBlur = 24;
 constexpr CGFloat kShadowAlpha = 0.30;
 constexpr CGFloat kPulse = 1.6;
 constexpr CGFloat kTyping = 1.05;
+constexpr NSTimeInterval kPastedSeconds = 2.2;
 
 constexpr CGFloat kIdleW = 172;
 constexpr CGFloat kIdleH = 28;

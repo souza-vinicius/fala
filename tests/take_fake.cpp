@@ -312,7 +312,8 @@ void check_held() {
   auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(3));
   CHECK(tray.rows.size() == 1);
   check_audio_absent(harness, tray);
-  CHECK(std::string(fala::paint_notch(done).line) == "O texto não entrou no campo.");
+  CHECK(std::string(fala::paint_notch(done).line) == "Guardada");
+  CHECK(fala::paint_notch(done).sub == "O texto ficou na bandeja.");
 }
 
 void check_discarded() {
@@ -330,7 +331,8 @@ void check_discarded() {
   auto tray = fala::window_view(harness.window(), kT0 + std::chrono::milliseconds(2));
   CHECK(tray.rows.empty());
   check_audio_absent(harness, tray);
-  CHECK(std::string(fala::paint_notch(done).line) == "A tomada foi descartada.");
+  CHECK(std::string(fala::paint_notch(done).line) == "Descartada");
+  CHECK(fala::paint_notch(done).phrase == "Esc antes do fim. Nada entrou no campo ativo.");
 }
 
 void check_closed_paths(const fala::Limits& limits) {
@@ -378,7 +380,8 @@ void check_closed_paths(const fala::Limits& limits) {
     }));
     CHECK(harness.mic.starts == 0);
     CHECK(fala::window_view(harness.window(), kT0).rows.empty());
-    CHECK(std::string(fala::paint_notch(done).line) == "O Fala! não dita ali.");
+    CHECK(std::string(fala::paint_notch(done).line) == "Campo de senha");
+    CHECK(fala::paint_notch(done).phrase == "O Fala! não abre tomada em campos de senha.");
   }
   {
     Harness harness;
@@ -393,7 +396,7 @@ void check_closed_paths(const fala::Limits& limits) {
     CHECK(notice_is(blocked, [](const fala::Notice& notice) {
       return std::holds_alternative<fala::NoticePassword>(notice);
     }));
-    CHECK(std::string(fala::paint_notch(blocked).line) == "O Fala! não dita ali.");
+    CHECK(std::string(fala::paint_notch(blocked).line) == "Campo de senha");
     CHECK(harness.field.writes == writes);
     CHECK(harness.pasteboard.borrows == borrows);
     CHECK(harness.pasteboard.replaces == replaces);
@@ -423,7 +426,8 @@ void check_closed_paths(const fala::Limits& limits) {
     harness.field.mode = FakeField::Mode::none;
     const auto writes = harness.field.writes;
     auto missed = fala::notch_cola(harness.top(), id, kT0 + std::chrono::seconds(4));
-    CHECK(std::string(fala::paint_notch(missed).line) == "O texto não entrou no campo.");
+    CHECK(std::string(fala::paint_notch(missed).line) == "Guardada");
+    CHECK(std::string(fala::paint_notch(missed).control) == "cola");
     CHECK(notice_is(missed, [](const fala::Notice& notice) {
       return std::holds_alternative<fala::NoticeColaDidNotEnter>(notice);
     }));
@@ -559,7 +563,8 @@ void check_closed_paths(const fala::Limits& limits) {
     }));
     CHECK(harness.speech.calls == 0);
     CHECK(fala::window_view(harness.window(), kT0).rows.empty());
-    CHECK(std::string(fala::paint_notch(done).line) == "Não havia fala.");
+    CHECK(std::string(fala::paint_notch(done).line) == "Descartada");
+    CHECK(fala::paint_notch(done).phrase == "O áudio veio vazio. Nada entrou no campo ativo.");
     CHECK(harness.mic.stops == 1);
   }
   {
@@ -571,7 +576,8 @@ void check_closed_paths(const fala::Limits& limits) {
       return discarded != nullptr && discarded->why == fala::DiscardWhy::empty_audio;
     }));
     CHECK(fala::window_view(harness.window(), kT0).rows.empty());
-    CHECK(std::string(fala::paint_notch(done).line) == "Não havia fala.");
+    CHECK(std::string(fala::paint_notch(done).line) == "Descartada");
+    CHECK(fala::paint_notch(done).meta == "áudio vazio");
   }
   {
     Harness harness;
@@ -581,7 +587,9 @@ void check_closed_paths(const fala::Limits& limits) {
       const auto* discarded = std::get_if<fala::NoticeDiscarded>(&notice);
       return discarded != nullptr && discarded->why == fala::DiscardWhy::model_failed;
     }));
-    CHECK(std::string(fala::paint_notch(done).line) == "O modelo falhou.");
+    CHECK(std::string(fala::paint_notch(done).line) == "Descartada");
+    CHECK(fala::paint_notch(done).phrase == "O modelo falhou.");
+    CHECK(std::string(fala::paint_notch(done).control) == "Tentar de novo");
   }
   {
     Harness harness;
@@ -592,7 +600,7 @@ void check_closed_paths(const fala::Limits& limits) {
       return discarded != nullptr && discarded->why == fala::DiscardWhy::model_failed;
     }));
     CHECK(fala::window_view(harness.window(), kT0).rows.empty());
-    CHECK(std::string(fala::paint_notch(done).line) == "O modelo falhou.");
+    CHECK(std::string(fala::paint_notch(done).phrase) == "O modelo falhou.");
     CHECK(harness.speech.calls == 1);
   }
   {
@@ -686,7 +694,8 @@ void check_closed_paths(const fala::Limits& limits) {
   {
     fala::Picture picture;
     picture.card = fala::CardIdle{fala::NoticeColaDidNotEnter{1}};
-    CHECK(std::string(fala::paint_notch(picture).line) == "O texto não entrou no campo.");
+    CHECK(std::string(fala::paint_notch(picture).line) == "Guardada");
+    CHECK(fala::paint_notch(picture).sub == "O texto ficou na bandeja.");
   }
   {
     Harness harness;

@@ -77,6 +77,36 @@ NSScreen* notchScreen() {
   return nil;
 }
 
+struct NotchSpan {
+  CGFloat width = 0;
+  CGFloat height = 0;
+};
+
+NotchSpan notchSpan(NSScreen* screen) {
+  NotchSpan span;
+  if (screen == nil || screen.safeAreaInsets.top <= 0) {
+    return span;
+  }
+  span.height = screen.safeAreaInsets.top;
+  const NSRect left = screen.auxiliaryTopLeftArea;
+  const NSRect right = screen.auxiliaryTopRightArea;
+  span.width = NSMinX(right) - NSMaxX(left);
+  if (span.width < 40) {
+    span.width = NSWidth(screen.frame) - NSWidth(left) - NSWidth(right);
+  }
+  return span;
+}
+
+bool idleCard(const fala::Picture& picture) {
+  const auto* idle = std::get_if<fala::CardIdle>(&picture.card);
+  return idle != nullptr && std::holds_alternative<fala::NoticeNone>(idle->notice) && picture.front.empty();
+}
+
+bool snippetCard(const fala::Picture& picture) {
+  const auto* idle = std::get_if<fala::CardIdle>(&picture.card);
+  return idle != nullptr && std::holds_alternative<fala::NoticeNone>(idle->notice) && !picture.front.empty();
+}
+
 std::string permissionGap(const fala::Picture& picture) {
   const auto* blocked = std::get_if<fala::GateBlocked>(&picture.gate);
   std::string line;
@@ -194,6 +224,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   BOOL recovering;
   BOOL permissionsSeen;
   std::string permissionsListed;
+  NSTimer* pastedTimer;
 }
 
 - (fala::Top&)top {
@@ -211,8 +242,17 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   if (picture.chime) {
     AudioServicesPlaySystemSound(1104);
   }
+  [pastedTimer invalidate];
+  pastedTimer = nil;
+  face.pastedIdent = 0;
+  const NotchSpan span = notchSpan(notchScreen());
+  face.contentShift = span.height > fala_ui::kIdleH ? span.height - fala_ui::kIdleH : 0;
   [face setPicture:picture];
-  [self placeCard:[face fittedSize]];
+  NSSize size = [face fittedSize];
+  if (idleCard(picture) && span.width >= 40 && span.height > 0) {
+    size = NSMakeSize(span.width, span.height);
+  }
+  [self placeCard:size];
   if (menus != nil) {
     [menus applyPicture:picture target:self];
   }
@@ -288,6 +328,23 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     return fala::notch_cola([self top], ident, [self now]);
   }];
   [self restoreFront];
+  if (!snippetCard(shown)) {
+    return;
+  }
+  face.pastedIdent = ident;
+  [face setNeedsDisplay:YES];
+  __weak FalaApp* weak = self;
+  pastedTimer = [NSTimer scheduledTimerWithTimeInterval:fala_ui::kPastedSeconds
+                                                repeats:NO
+                                                  block:^(NSTimer*) {
+                                                    FalaApp* strong = weak;
+                                                    if (strong == nil) {
+                                                      return;
+                                                    }
+                                                    strong->face.pastedIdent = 0;
+                                                    [strong->face setNeedsDisplay:YES];
+                                                    strong->pastedTimer = nil;
+                                                  }];
 }
 
 - (void)pullModel {

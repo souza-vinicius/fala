@@ -46,15 +46,6 @@ const fala::Notice* noticeOf(const fala::Picture& picture) {
   return nullptr;
 }
 
-BOOL discardedModel(const fala::Picture& picture) {
-  const fala::Notice* notice = noticeOf(picture);
-  if (notice == nullptr) {
-    return NO;
-  }
-  const auto* discarded = std::get_if<fala::NoticeDiscarded>(notice);
-  return discarded != nullptr && discarded->why == fala::DiscardWhy::model_failed;
-}
-
 NSString* shortcutName(const std::set<fala::Key>& keys) {
   if (keys.count(fala::Key{kVK_RightOption}) != 0 || keys.empty()) {
     return @"Option direita";
@@ -130,7 +121,8 @@ NSSize cardSize(const fala::Picture& picture) {
   if (std::holds_alternative<fala::NoticeDelivered>(*notice)) {
     return NSMakeSize(kDeliveredW, kDeliveredH);
   }
-  if (std::holds_alternative<fala::NoticeHeld>(*notice)) {
+  if (std::holds_alternative<fala::NoticeHeld>(*notice) ||
+      std::holds_alternative<fala::NoticeColaDidNotEnter>(*notice)) {
     return NSMakeSize(kHeldW, kHeldH);
   }
   if (std::holds_alternative<fala::NoticePassword>(*notice)) {
@@ -191,10 +183,13 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (NSSize)fittedSize {
-  if (!ready_) {
-    return NSMakeSize(fala_ui::kIdleW, fala_ui::kIdleH);
-  }
-  return cardSize(picture_);
+  NSSize size = ready_ ? cardSize(picture_) : NSMakeSize(fala_ui::kIdleW, fala_ui::kIdleH);
+  size.height += self.contentShift;
+  return size;
+}
+
+- (CGFloat)dy {
+  return self.contentShift;
 }
 
 - (BOOL)wantsPulse {
@@ -264,13 +259,17 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (void)drawLens {
-  const NSRect lens = NSMakeRect(69, 11, 5, 5);
-  [[NSBezierPath bezierPathWithOvalInRect:lens] setLineWidth:1];
-  [fala_ui::Lens() setFill];
-  [[NSBezierPath bezierPathWithOvalInRect:lens] fill];
-  FalaStroke([NSBezierPath bezierPathWithOvalInRect:NSInsetRect(lens, 0.5, 0.5)],
-             [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.055], 1);
-  const NSRect avail = NSMakeRect(83.5, 15, 5, 5);
+  const CGFloat center = NSMidX(self.bounds);
+  const BOOL prototype = std::abs(NSWidth(self.bounds) - fala_ui::kIdleW) < 0.5 &&
+                         std::abs(NSHeight(self.bounds) - fala_ui::kIdleH) < 0.5;
+  if (self.showsLens) {
+    const NSRect lens = prototype ? NSMakeRect(69, 11, 5, 5) : NSMakeRect(center - 17, 11, 5, 5);
+    [fala_ui::Lens() setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:lens] fill];
+    FalaStroke([NSBezierPath bezierPathWithOvalInRect:NSInsetRect(lens, 0.5, 0.5)],
+               [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.055], 1);
+  }
+  const NSRect avail = prototype ? NSMakeRect(83.5, 15, 5, 5) : NSMakeRect(center - 2.5, NSMidY(self.bounds) - 2.5, 5, 5);
   [alpha(fala_ui::Ember(), 0.92) setFill];
   [[NSBezierPath bezierPathWithOvalInRect:avail] fill];
 }
@@ -284,11 +283,11 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     scale = 1 - amount * 0.22;
   }
   NSColor* color = muted ? alpha(fala_ui::Cream(), 0.34) : fala_ui::Ember();
-  dot(NSMakeRect(20, 38, 6, 6), color, opacity, scale);
+  dot(NSMakeRect(20, 38 + [self dy], 6, 6), color, opacity, scale);
 }
 
 - (void)drawTitle:(NSString*)title x:(CGFloat)x {
-  FalaDrawText(title, x, 32.5, FalaFont(13, 600, NO, NO), fala_ui::TitleInk(), 16, 0.065);
+  FalaDrawText(title, x, 32.5 + [self dy], FalaFont(13, 600, NO, NO), fala_ui::TitleInk(), 16, 0.065);
 }
 
 - (void)drawMeta:(NSString*)text ember:(BOOL)ember {
@@ -299,7 +298,23 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   NSColor* color = ember ? fala_ui::Ember() : alpha(fala_ui::Cream(), 0.54);
   const CGFloat width = FalaMeasure(text, font, 0).width;
   const CGFloat right = NSWidth(self.bounds) - fala_ui::kCardPadX;
-  FalaDrawText(text, right - width, 34.5, font, color, 13, 0);
+  FalaDrawText(text, right - width, 34.5 + [self dy], font, color, 13, 0);
+}
+
+- (void)drawFootLeft:(NSString*)left right:(NSString*)right {
+  if (left.length == 0 && right.length == 0) {
+    return;
+  }
+  NSFont* font = FalaFont(10, 400, NO, NO);
+  NSColor* ink = alpha(fala_ui::Cream(), 89.0 / 255.0);
+  const CGFloat y = 85.13 + [self dy];
+  if (left.length != 0) {
+    FalaDrawText(left, 20, y, font, ink, 12, 0.2);
+  }
+  if (right.length != 0) {
+    const CGFloat width = FalaMeasure(right, font, 0.2).width;
+    FalaDrawText(right, NSWidth(self.bounds) - 20 - width, y, font, ink, 12, 0.2);
+  }
 }
 
 - (void)drawLine:(NSString*)text x:(CGFloat)x y:(CGFloat)y width:(CGFloat)width {
@@ -307,7 +322,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   if (text.length == 0) {
     return;
   }
-  FalaDrawText(text, x, y - 0.5, FalaFont(12.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.84), 18.125, 0);
+  FalaDrawText(text, x, y - 0.5 + [self dy], FalaFont(12.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.84), 18.125, 0);
 }
 
 - (void)drawListening {
@@ -338,7 +353,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (void)drawTyping {
-  const CGFloat y = 41.5;
+  const CGFloat y = 41.5 + [self dy];
   const CGFloat x0 = NSWidth(self.bounds) - 20 - 18;
   for (int index = 0; index < 3; ++index) {
     CGFloat opacity = 1;
@@ -358,10 +373,11 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 
 - (void)drawDelivered {
   const auto paint = fala::paint_card(picture_);
-  FalaCheck(NSMakeRect(20, 33.5, 15, 15));
+  FalaCheck(NSMakeRect(20, 33.5 + [self dy], 15, 15));
   [self drawTitle:utf(paint.line) x:43];
   [self drawMeta:utf(paint.meta) ember:NO];
   [self drawLine:utf(paint.phrase) x:20 y:57 width:NSWidth(self.bounds) - 40];
+  [self drawFootLeft:utf(paint.foot_left) right:utf(paint.foot_right)];
 }
 
 - (void)drawHeld {
@@ -370,6 +386,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   const auto* held = notice == nullptr ? nullptr : std::get_if<fala::NoticeHeld>(notice);
   [self drawHeadDot:YES pulse:NO];
   [self drawTitle:utf(paint.line) x:34];
+  [self drawMeta:utf(paint.meta) ember:NO];
   NSFont* buttonFont = FalaFont(11.5, 600, NO, NO);
   const BOOL button = held != nullptr && paint.control != nullptr && paint.control[0] != '\0';
   CGFloat buttonW = 0;
@@ -379,11 +396,11 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   const CGFloat lineW = NSWidth(self.bounds) - 40 - (button ? 13 + buttonW : 0);
   [self drawLine:utf(paint.phrase) x:20 y:57 width:lineW];
   if (!paint.sub.empty()) {
-    FalaDrawText(utf(paint.sub), 20, 78.13, FalaFont(11.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.47), 16.1, 0);
+    FalaDrawText(utf(paint.sub), 20, 79.13 + [self dy], FalaFont(11.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.47), 16.1, 0);
   }
   if (button) {
     const CGFloat copyH = 18.13 + (paint.sub.empty() ? 0 : 3 + 16.09);
-    const NSRect rect = NSMakeRect(NSWidth(self.bounds) - 20 - buttonW, 57 + (copyH - 27) / 2, buttonW, 27);
+    const NSRect rect = NSMakeRect(NSWidth(self.bounds) - 20 - buttonW, 57 + [self dy] + (copyH - 27) / 2, buttonW, 27);
     drawButton(rect, utf(paint.control), buttonFont, fala_ui::Cream(), fala_ui::ButtonInk(), 6, nil);
     cola_.push_back(ColaHit{rect, held->clip});
   }
@@ -392,15 +409,35 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 - (void)drawDiscarded {
   const auto paint = fala::paint_card(picture_);
   [self drawHeadDot:YES pulse:NO];
-  [self drawTitle:@"Descartada" x:34];
-  const CGFloat lineY = discardedModel(picture_) ? 57 + (22 - 18.13) / 2.0 + 0.5 : 57;
-  [self drawLine:utf(paint.line) x:20 y:lineY width:NSWidth(self.bounds) - 40];
+  [self drawTitle:utf(paint.line) x:34];
+  [self drawMeta:utf(paint.meta) ember:NO];
+  const BOOL retry = paint.control != nullptr && paint.control[0] != '\0';
+  [self drawLine:utf(paint.phrase) x:20 y:retry ? 58.5 : 57 width:NSWidth(self.bounds) - 40];
+  if (!paint.sub.empty()) {
+    FalaDrawText(utf(paint.sub), 20, 79.13 + [self dy], FalaFont(11.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.47),
+                 16.1, 0);
+  }
+  [self drawFootLeft:utf(paint.foot_left) right:utf(paint.foot_right)];
+  if (retry) {
+    NSFont* font = FalaFont(10.5, 550, NO, NO);
+    NSString* title = utf(paint.control);
+    const CGFloat buttonW = std::ceil(FalaMeasure(title, font, 0).width + 16);
+    const NSRect rect = NSMakeRect(NSWidth(self.bounds) - 20 - buttonW, 64 + [self dy], buttonW, 22);
+    NSColor* border = [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.16];
+    drawButton(rect, title, font, NSColor.clearColor, alpha(fala_ui::Cream(), 0.8), 5, border);
+  }
 }
 
 - (void)drawPassword {
   const auto paint = fala::paint_card(picture_);
-  FalaLock(NSMakeRect(20, 33, 16, 16));
+  FalaLock(NSMakeRect(20, 33 + [self dy], 16, 16));
   [self drawTitle:utf(paint.line) x:44];
+  [self drawMeta:utf(paint.meta) ember:NO];
+  [self drawLine:utf(paint.phrase) x:20 y:57 width:NSWidth(self.bounds) - 40];
+  if (!paint.sub.empty()) {
+    FalaDrawText(utf(paint.sub), 20, 84.13 + [self dy], FalaFont(11.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.47),
+                 16.1, 0);
+  }
 }
 
 - (void)drawSnippets {
@@ -410,30 +447,33 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   [self drawMeta:[NSString stringWithFormat:@"os %zu mais novos", shown] ember:NO];
   NSFont* textFont = FalaFont(11.5, 400, NO, NO);
   NSFont* buttonFont = FalaFont(10.5, 550, NO, NO);
-  const CGFloat buttonW = std::ceil(FalaMeasure(@"cola", buttonFont, 0).width + 16);
   NSColor* row = [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.055];
   NSColor* border = [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.16];
   for (std::size_t index = 0; index < shown; ++index) {
-    const CGFloat y = 57 + static_cast<CGFloat>(index) * 41;
+    const BOOL pasted = self.pastedIdent != 0 && picture_.front[index].id == self.pastedIdent;
+    NSString* label = pasted ? @"Colado" : @"cola";
+    const CGFloat buttonW = std::ceil(FalaMeasure(label, buttonFont, 0).width + 16);
+    const CGFloat y = 57 + [self dy] + static_cast<CGFloat>(index) * 41;
     const NSRect box = NSMakeRect(20, y, NSWidth(self.bounds) - 40, 36);
     FalaFill(FalaRound(box, 8), row);
     const CGFloat textY = y + (36 - 15.525) / 2;
-    const CGFloat textW = NSWidth(box) - 10 - 8 - buttonW - 10;
-    FalaDrawText(utf(picture_.front[index].text.value()), 30, textY, textFont, fala_ui::SnipText(), 15.525,
-                 0);
-    (void)textW;
+    FalaDrawText(utf(picture_.front[index].text.value()), 30, textY, textFont, fala_ui::SnipText(), 15.525, 0);
     const NSRect button = NSMakeRect(NSMaxX(box) - 8 - buttonW, y + (36 - 22) / 2, buttonW, 22);
-    drawButton(button, @"cola", buttonFont, NSColor.clearColor, alpha(fala_ui::Cream(), 0.8), 5, border);
-    cola_.push_back(ColaHit{button, picture_.front[index].id});
+    if (pasted) {
+      drawButton(button, label, buttonFont, fala_ui::EmberSoft(), fala_ui::EmberStrong(), 5, nil);
+    } else {
+      drawButton(button, label, buttonFont, NSColor.clearColor, alpha(fala_ui::Cream(), 0.8), 5, border);
+      cola_.push_back(ColaHit{button, picture_.front[index].id});
+    }
   }
   NSFont* foot = FalaFont(10, 400, NO, NO);
   NSColor* footInk = alpha(fala_ui::Cream(), 0.35);
   const auto total = picture_.tray_count != 0 ? picture_.tray_count : shown;
   NSString* left = [NSString stringWithFormat:@"%zu de %d · %d h", total, fala::kTetoClips, fala::kPrazoHours];
-  FalaDrawText(left, 20, 184.5, foot, footInk, 12, 0.2);
+  FalaDrawText(left, 20, 184.5 + [self dy], foot, footInk, 12, 0.2);
   NSString* key = shortcutName(picture_.listen);
   const CGFloat keyW = FalaMeasure(key, foot, 0.2).width;
-  FalaDrawText(key, NSWidth(self.bounds) - 20 - keyW, 184.5, foot, footInk, 12, 0.2);
+  FalaDrawText(key, NSWidth(self.bounds) - 20 - keyW, 184.5 + [self dy], foot, footInk, 12, 0.2);
 }
 
 - (void)mouseUp:(NSEvent*)event {

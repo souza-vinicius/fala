@@ -17,6 +17,8 @@ struct NotchPaint {
   std::string phrase;
   std::string sub;
   const char* control = "";
+  std::string foot_left;
+  std::string foot_right;
   double heard = 0;
   bool lens = false;
   bool chime = false;
@@ -29,6 +31,8 @@ struct CardPaint {
   std::string phrase;
   std::string sub;
   const char* control = "";
+  std::string foot_left;
+  std::string foot_right;
   double heard = 0;
   bool lens = false;
   bool chime = false;

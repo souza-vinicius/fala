@@ -223,6 +223,7 @@ function expressaoCena(estado) {
   alvo.style.left = '0px';
   alvo.style.top = '0px';
   alvo.style.margin = '0';
+  alvo.style.transform = 'none';
   alvo.style.opacity = '1';
   alvo.style.animation = 'none';
   alvo.style.transition = 'none';

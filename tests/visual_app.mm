@@ -220,6 +220,10 @@ int main() {
       } else {
         FalaCardView* card = [[FalaCardView alloc] initWithFrame:NSZeroRect];
         card.animates = NO;
+        card.showsLens = nome == "ocioso";
+        if (nome == "recortes no cartão com Colado") {
+          card.pastedIdent = 1;
+        }
         [card setPicture:cardPicture(nome)];
         size = [card fittedSize];
         view = card;
