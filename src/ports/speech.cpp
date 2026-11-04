@@ -755,7 +755,10 @@ void MtmdSpeech::abandon(Cancel) {
 }
 
 void MtmdSpeech::preload() {
-  impl_->warm.store(true);
+  {
+    std::lock_guard<std::mutex> lock(impl_->queue_mu);
+    impl_->warm.store(true);
+  }
   impl_->queue_cv.notify_one();
 }
 
