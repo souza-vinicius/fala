@@ -350,3 +350,13 @@ void FalaKeyboardIcon(NSRect box) {
   [path lineToPoint:NSMakePoint(10.3, 9.6)];
   FalaStroke(scaled(path, box, 16, 16), need(0x5E5547), 1.4);
 }
+
+void FalaDownloadIcon(NSRect box) {
+  NSBezierPath* path = [NSBezierPath bezierPath];
+  [path moveToPoint:NSMakePoint(8, 3.2)];
+  [path lineToPoint:NSMakePoint(8, 11.2)];
+  [path moveToPoint:NSMakePoint(4.6, 8)];
+  [path lineToPoint:NSMakePoint(8, 11.6)];
+  [path lineToPoint:NSMakePoint(11.4, 8)];
+  FalaStroke(scaled(path, box, 16, 16), need(0x5E5547), 1.5);
+}

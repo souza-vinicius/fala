@@ -51,12 +51,14 @@ NSString* utf(const std::string& text) { return utf(text.c_str()); }
       [menu addItem:row];
     }
     const auto copy = fala::paint_gate(picture.gate);
-    for (const char* text : copy.lines) {
+    for (std::size_t index = 0; index < copy.lines.size(); ++index) {
+      const char* text = copy.lines[index];
       if (text == nullptr || text[0] == '\0') {
         continue;
       }
       NSMenuItem* row = [[NSMenuItem alloc] initWithTitle:utf(text) action:@selector(gateLine:) keyEquivalent:@""];
       row.target = target;
+      row.tag = index < copy.blockers.size() ? static_cast<NSInteger>(copy.blockers[index]) : -1;
       [menu addItem:row];
     }
     if (copy.control != nullptr && copy.control[0] != '\0') {

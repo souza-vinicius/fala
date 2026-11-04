@@ -294,17 +294,19 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   [self attempt:^fala::Picture { return surfaces.gate().pull(); }];
 }
 
-- (void)openBlocker:(NSString*)line {
-  if ([line containsString:@"microfone"]) {
-    fala::request_microphone();
-    return;
-  }
-  if ([line containsString:@"acessibilidade"]) {
-    fala::request_accessibility();
-    return;
-  }
-  if ([line containsString:@"monitoramento"]) {
-    fala::request_input_monitoring();
+- (void)openBlocker:(fala::Blocker)blocker {
+  switch (blocker) {
+    case fala::Blocker::microphone:
+      fala::request_microphone();
+      return;
+    case fala::Blocker::accessibility:
+      fala::request_accessibility();
+      return;
+    case fala::Blocker::input_monitoring:
+      fala::request_input_monitoring();
+      return;
+    case fala::Blocker::model:
+      return;
   }
 }
 
@@ -417,13 +419,10 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 }
 
 - (void)gateLine:(id)sender {
-  NSString* title = nil;
-  if ([sender isKindOfClass:NSMenuItem.class]) {
-    title = [sender title];
-  } else if ([sender isKindOfClass:NSButton.class]) {
-    title = [sender title];
+  if (![sender isKindOfClass:NSMenuItem.class] || [sender tag] < 0) {
+    return;
   }
-  [self openBlocker:title];
+  [self openBlocker:static_cast<fala::Blocker>([sender tag])];
 }
 
 - (void)armShortcut:(id)sender {
@@ -592,8 +591,8 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   gate.onPull = ^{
     [weak pullModel];
   };
-  gate.onLine = ^(NSString* line) {
-    [weak openBlocker:line];
+  gate.onLine = ^(fala::Blocker blocker) {
+    [weak openBlocker:blocker];
   };
   gate.onClose = ^{
     [weak closeGate];

@@ -695,6 +695,9 @@ void check_closed_paths(const fala::Limits& limits) {
     both.missing = {fala::Blocker::model, fala::Blocker::microphone};
     auto blank = fala::paint_gate(both);
     CHECK(blank.lines.size() == 2);
+    CHECK(blank.blockers.size() == 2);
+    CHECK(blank.blockers[0] == fala::Blocker::microphone);
+    CHECK(blank.blockers[1] == fala::Blocker::model);
     CHECK(std::string(blank.lines[0]) == "O microfone deixa o Fala! ouvir a tomada.");
     CHECK(std::string(blank.lines[1]) == "O Fala! precisa do modelo neste Mac.");
     CHECK(std::string(blank.control) == "Baixar");
@@ -702,6 +705,8 @@ void check_closed_paths(const fala::Limits& limits) {
     model.missing = {fala::Blocker::model};
     auto download = fala::paint_gate(model);
     CHECK(download.lines.size() == 1);
+    CHECK(download.blockers.size() == 1);
+    CHECK(download.blockers[0] == fala::Blocker::model);
     CHECK(std::string(download.lines[0]) == "O Fala! precisa do modelo neste Mac.");
     CHECK(std::string(download.control) == "Baixar");
     fala::GateFetchFailed failed;

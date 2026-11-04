@@ -8,6 +8,7 @@ namespace fala {
 
 struct GateCopy {
   std::vector<const char*> lines;
+  std::vector<Blocker> blockers;
   const char* control = "";
 };
 

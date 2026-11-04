@@ -87,7 +87,7 @@ struct ColaHit {
 
 struct LineHit {
   NSRect rect{};
-  std::string text;
+  fala::Blocker blocker = fala::Blocker::model;
 };
 
 enum class GateKind { none, fetching, failed, permissions, model };
@@ -600,20 +600,28 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   CGFloat y = 78;
   FalaFillRect(NSMakeRect(25, y, NSWidth(self.bounds) - 50, 1), fala_ui::PaperLine());
   y += 1;
-  for (const char* raw : copy.lines) {
-    NSString* text = utf(raw);
+  for (std::size_t index = 0; index < copy.lines.size() && index < copy.blockers.size(); ++index) {
+    NSString* text = utf(copy.lines[index]);
     if (text.length == 0) {
       continue;
     }
+    const auto blocker = copy.blockers[index];
     const NSRect row = NSMakeRect(25, y, NSWidth(self.bounds) - 50, 55);
     const NSRect icon = NSMakeRect(25, y + (55 - 30) / 2.0, 30, 30);
     FalaFill(FalaRound(icon, 8), iconBg);
-    if ([text containsString:@"microfone"]) {
-      FalaMicIcon(icon);
-    } else if ([text containsString:@"acessibilidade"]) {
-      FalaAccessIcon(icon);
-    } else {
-      FalaKeyboardIcon(icon);
+    switch (blocker) {
+      case fala::Blocker::microphone:
+        FalaMicIcon(icon);
+        break;
+      case fala::Blocker::accessibility:
+        FalaAccessIcon(icon);
+        break;
+      case fala::Blocker::input_monitoring:
+        FalaKeyboardIcon(icon);
+        break;
+      case fala::Blocker::model:
+        FalaDownloadIcon(icon);
+        break;
     }
     NSArray<NSString*>* wrapped = FalaWrap(text, font, 286, 0);
     const CGFloat pitch = 15;
@@ -625,7 +633,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
       lineY += pitch;
     }
     FalaFillRect(NSMakeRect(25, NSMaxY(row) - 1, NSWidth(row), 1), fala_ui::PaperLine());
-    lines_.push_back(LineHit{row, raw == nullptr ? std::string() : raw});
+    lines_.push_back(LineHit{row, blocker});
     y += 55;
   }
   if (copy.control != nullptr && copy.control[0] != '\0') {
@@ -655,7 +663,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   }
   for (const auto& hit : lines_) {
     if (NSPointInRect(point, hit.rect) && self.onLine != nil) {
-      self.onLine(utf(hit.text));
+      self.onLine(hit.blocker);
       return;
     }
   }

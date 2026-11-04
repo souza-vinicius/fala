@@ -30,3 +30,4 @@ void FalaTrashIcon(NSRect box);
 void FalaMicIcon(NSRect box);
 void FalaAccessIcon(NSRect box);
 void FalaKeyboardIcon(NSRect box);
+void FalaDownloadIcon(NSRect box);
