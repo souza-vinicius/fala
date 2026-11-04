@@ -41,7 +41,7 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 	-framework QuartzCore \
 	-framework Carbon
 
-.PHONY: test foundation app llama-libs modelo-local visual
+.PHONY: test foundation app llama-libs modelo-local visual dist
 
 define run-visual
 	mkdir -p build/visual/app build/visual/lado-a-lado
@@ -137,3 +137,9 @@ tests/take_machine: tests/take_machine.cpp tests/focus.mm tests/activate_pid $(P
 
 foundation:
 	scripts/check-foundation.sh
+
+dist: $(LLAMA_BUILD)/.stamp
+	SIGN_ID="$(SIGN_ID)" CXX="$(CXX)" CXXFLAGS="$(CXXFLAGS)" LLAMA_INC="$(LLAMA_INC)" \
+		SHELL_MM="$(SHELL_MM)" PORT_CXX="$(PORT_CXX)" PORT_MM="$(PORT_MM)" \
+		FRAMEWORKS="$(FRAMEWORKS)" LLAMA_LINK="$(LLAMA_LINK)" \
+		scripts/dist.sh
