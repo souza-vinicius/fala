@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <chrono>
 #include <condition_variable>
@@ -173,6 +174,57 @@ void finish_on_main(void* context) {
   }
 }
 
+struct ExitTarget {
+  void (*release)(void*) = nullptr;
+  void* self = nullptr;
+};
+
+std::mutex& exit_mu() {
+  static std::mutex mu;
+  return mu;
+}
+
+ExitTarget& exit_target() {
+  static ExitTarget target;
+  return target;
+}
+
+void release_on_exit() {
+  void (*release)(void*) = nullptr;
+  void* self = nullptr;
+  {
+    std::lock_guard lock(exit_mu());
+    release = exit_target().release;
+    self = exit_target().self;
+    exit_target() = {};
+  }
+  if (release == nullptr || self == nullptr) {
+    return;
+  }
+  try {
+    release(self);
+  } catch (...) {
+  }
+}
+
+void arm_exit_hook() {
+  static std::once_flag once;
+  std::call_once(once, [] { std::atexit(release_on_exit); });
+}
+
+void set_exit_target(void (*release)(void*), void* self) {
+  std::lock_guard lock(exit_mu());
+  exit_target().release = release;
+  exit_target().self = self;
+}
+
+void clear_exit_target(void* self) {
+  std::lock_guard lock(exit_mu());
+  if (exit_target().self == self) {
+    exit_target() = {};
+  }
+}
+
 }  // namespace
 
 struct MtmdSpeech::Impl {
@@ -189,6 +241,8 @@ struct MtmdSpeech::Impl {
   std::shared_ptr<std::atomic<std::uint64_t>> epoch = std::make_shared<std::atomic<std::uint64_t>>(1);
   std::atomic<bool> abort_infer{false};
   std::atomic<bool> stop{false};
+  std::atomic<bool> shut{false};
+  std::atomic<bool> backend_ready{false};
   std::atomic<int> loads{0};
   std::atomic<double> load_seconds{0};
   // O template do GGUF aceita enable_thinking. Desligado: contra o texto falado, o erro é parecido e o tempo cai.
@@ -212,8 +266,47 @@ struct MtmdSpeech::Impl {
   int threads = 4;
   llama_pos past = 0;
 
+  static void release_self(void* self) { static_cast<Impl*>(self)->shutdown(); }
+
+  void prepare_backend() {
+    std::error_code missing;
+    if (!std::filesystem::is_regular_file(weights, missing) ||
+        !std::filesystem::is_regular_file(projector, missing)) {
+      return;
+    }
+    static std::once_flag once;
+    std::call_once(once, [] {
+      llama_backend_init();
+      common_init();
+    });
+    backend_ready.store(true);
+    arm_exit_hook();
+  }
+
   explicit Impl(std::filesystem::path weights_in, std::filesystem::path projector_in)
-      : weights(std::move(weights_in)), projector(std::move(projector_in)) {}
+      : weights(std::move(weights_in)), projector(std::move(projector_in)) {
+    set_exit_target(&Impl::release_self, this);
+    prepare_backend();
+  }
+
+  void shutdown() {
+    clear_exit_target(this);
+    if (shut.exchange(true)) {
+      return;
+    }
+    alive->store(false);
+    stop.store(true);
+    abort_infer.store(true);
+    epoch->fetch_add(1);
+    queue_cv.notify_all();
+    if (worker.joinable()) {
+      worker.join();
+    }
+    release_model();
+    if (backend_ready.exchange(false)) {
+      llama_backend_free();
+    }
+  }
 
   static bool should_abort(void* user) {
     const auto* self = static_cast<const Impl*>(user);
@@ -260,11 +353,10 @@ struct MtmdSpeech::Impl {
         !std::filesystem::is_regular_file(projector, missing)) {
       return;
     }
-    static std::once_flag once;
-    std::call_once(once, [] {
-      llama_backend_init();
-      common_init();
-    });
+    prepare_backend();
+    if (stop.load()) {
+      return;
+    }
     const auto started = std::chrono::steady_clock::now();
     common_params params;
     params.model.path = weights.string();
@@ -333,6 +425,17 @@ struct MtmdSpeech::Impl {
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     load_seconds.store(seconds);
     loads.store(1);
+    // Construído por último: o destrutor corre antes dos estáticos do ggml e ainda acha o contexto vivo.
+    struct ExitRelease {
+      Impl* impl = nullptr;
+      ~ExitRelease() {
+        if (impl != nullptr) {
+          impl->shutdown();
+        }
+      }
+    };
+    static ExitRelease release;
+    release.impl = this;
     char line[1024];
     std::snprintf(line, sizeof line, "Fala! modelo carregado em %s em %.1f s", weights.c_str(), seconds);
     log_line(line);
@@ -555,29 +658,29 @@ struct MtmdSpeech::Impl {
   void run() {
     try {
       load();
+      while (!stop.load()) {
+        Job job;
+        {
+          std::unique_lock lock(queue_mu);
+          queue_cv.wait(lock, [&] { return stop.load() || !jobs.empty(); });
+          if (stop.load()) {
+            break;
+          }
+          job = std::move(jobs.front());
+          jobs.pop_front();
+        }
+        try {
+          handle(std::move(job));
+        } catch (const std::exception& error) {
+          log_line(std::string("Fala! fila: ") + error.what());
+        } catch (...) {
+          log_line("Fala! fila: erro inesperado");
+        }
+      }
     } catch (const std::exception& error) {
       log_line(std::string("Fala! carga: ") + error.what());
     } catch (...) {
       log_line("Fala! carga: erro inesperado");
-    }
-    while (!stop.load()) {
-      Job job;
-      {
-        std::unique_lock lock(queue_mu);
-        queue_cv.wait(lock, [&] { return stop.load() || !jobs.empty(); });
-        if (stop.load()) {
-          return;
-        }
-        job = std::move(jobs.front());
-        jobs.pop_front();
-      }
-      try {
-        handle(std::move(job));
-      } catch (const std::exception& error) {
-        log_line(std::string("Fala! fila: ") + error.what());
-      } catch (...) {
-        log_line("Fala! fila: erro inesperado");
-      }
     }
   }
 };
@@ -613,20 +716,13 @@ MtmdSpeech::MtmdSpeech(std::filesystem::path weights, std::filesystem::path proj
   });
 }
 
-MtmdSpeech::~MtmdSpeech() {
-  if (!impl_) {
-    return;
+void MtmdSpeech::shutdown() {
+  if (impl_) {
+    impl_->shutdown();
   }
-  impl_->alive->store(false);
-  impl_->stop.store(true);
-  impl_->abort_infer.store(true);
-  impl_->epoch->fetch_add(1);
-  impl_->queue_cv.notify_all();
-  if (impl_->worker.joinable()) {
-    impl_->worker.join();
-  }
-  impl_->release_model();
 }
+
+MtmdSpeech::~MtmdSpeech() { shutdown(); }
 
 void MtmdSpeech::abandon(Cancel) {
   impl_->abort_infer.store(true);

@@ -670,6 +670,13 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
 }
 
+- (void)applicationWillTerminate:(NSNotification*)notification {
+  (void)notification;
+  if (machine) {
+    machine->speech.shutdown();
+  }
+}
+
 - (void)becameActive:(NSNotification*)notification {
   (void)notification;
   if (surfaces.impl == nullptr) {

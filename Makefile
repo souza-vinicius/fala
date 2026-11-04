@@ -82,10 +82,12 @@ Fala.app/Contents/MacOS/Fala: Makefile $(SHELL_MM) src/shell/tokens.h src/shell/
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none --options runtime \
 		--entitlements src/shell/Fala.entitlements Fala.app
 
-test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests/take_machine tests/visual_app tests/visual_diff
+test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests/take_machine tests/exit_model tests/visual_app tests/visual_diff
 	./tests/take_fake
 	./tests/ports_fake
 	./tests/take_machine
+	./tests/exit_model
+	./tests/exit_model durante-a-carga
 	python3 scripts/check-surfaces.py
 	$(run-visual)
 
@@ -114,6 +116,10 @@ tests/field_host: tests/field_host.mm
 
 tests/activate_pid: tests/activate_pid.mm tests/focus.mm
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/activate_pid.mm tests/focus.mm -framework AppKit
+
+tests/exit_model: tests/exit_model.cpp $(PORT_CXX) $(PORT_MM) src/fala/plain.cpp src/ports/*.hpp $(LLAMA_BUILD)/.stamp
+	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o $@ tests/exit_model.cpp src/fala/plain.cpp \
+		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)
 
 tests/take_machine: tests/take_machine.cpp tests/focus.mm tests/activate_pid $(PORT_CXX) $(PORT_MM) \
 	src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
