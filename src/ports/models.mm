@@ -51,6 +51,11 @@ struct Transfer {
   std::uint64_t completed = 0;
   std::chrono::steady_clock::time_point started{};
   std::chrono::steady_clock::time_point last_ui{};
+  struct Pace {
+    std::chrono::steady_clock::time_point at{};
+    std::uint64_t have = 0;
+  };
+  std::vector<Pace> pace;
   bool painted = false;
   FILE* file = nullptr;
   std::uint64_t offset = 0;
@@ -166,8 +171,20 @@ void note_fraction(const std::shared_ptr<Transfer>& transfer, std::uint64_t have
   if (fraction > 1) {
     fraction = 1;
   }
+  const auto now = std::chrono::steady_clock::now();
+  transfer->pace.push_back(Transfer::Pace{now, have});
+  const auto cut = now - std::chrono::seconds(10);
+  while (transfer->pace.size() > 2 && transfer->pace[1].at < cut) {
+    transfer->pace.erase(transfer->pace.begin());
+  }
+  const auto since = transfer->started.time_since_epoch().count() == 0 ? std::chrono::milliseconds::zero()
+                                                                        : std::chrono::duration_cast<std::chrono::milliseconds>(now - transfer->started);
+  const auto sample = std::chrono::duration_cast<std::chrono::milliseconds>(transfer->pace.back().at - transfer->pace.front().at);
+  const std::uint64_t gained = transfer->pace.back().have - transfer->pace.front().have;
+  const std::uint64_t left = transfer->total > have ? transfer->total - have : 0;
   transfer->progress.kind = ModelProgressKind::fetching;
   transfer->progress.fraction = fraction;
+  transfer->progress.minutes = eta_minutes(since, sample, gained, left);
 }
 
 void mark_failed(const std::shared_ptr<Transfer>& transfer, const char* reason) {

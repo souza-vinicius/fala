@@ -2,12 +2,18 @@
 
 #include "fala/internal.hpp"
 
+#include <chrono>
+#include <cstdint>
 #include <functional>
 #include <string>
 
 namespace fala {
 
 std::optional<PlainText> accept_plain(std::string text);
+
+// Minutos que faltam, para cima. Devolve -1 nos primeiros 3 s ou sem taxa.
+int eta_minutes(std::chrono::milliseconds since_start, std::chrono::milliseconds sample, std::uint64_t gained,
+                std::uint64_t left);
 
 class Speech {
  public:

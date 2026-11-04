@@ -105,9 +105,11 @@ struct GateBlocked {
 };
 struct GateFetching {
   double fraction = 0;
+  int minutes = -1;
 };
 struct GateFetchFailed {};
-using GateView = std::variant<GateClear, GateBlocked, GateFetching, GateFetchFailed>;
+struct GateReady {};
+using GateView = std::variant<GateClear, GateBlocked, GateFetching, GateFetchFailed, GateReady>;
 
 struct Picture {
   Card card = CardIdle{};

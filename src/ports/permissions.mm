@@ -62,4 +62,20 @@ void request_input_monitoring() {
   }
 }
 
+void reveal_permission(Blocker blocker) {
+  switch (blocker) {
+    case Blocker::microphone:
+      open_pane(@"Privacy_Microphone");
+      return;
+    case Blocker::accessibility:
+      open_pane(@"Privacy_Accessibility");
+      return;
+    case Blocker::input_monitoring:
+      open_pane(@"Privacy_ListenEvent");
+      return;
+    case Blocker::model:
+      return;
+  }
+}
+
 }  // namespace fala

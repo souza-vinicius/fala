@@ -81,7 +81,7 @@ struct LineHit {
   fala::Blocker blocker = fala::Blocker::model;
 };
 
-enum class GateKind { none, fetching, failed, permissions, model };
+enum class GateKind { none, fetching, failed, permissions, model, ready };
 
 GateKind gateKind(const fala::Picture& picture) {
   if (std::holds_alternative<fala::GateFetching>(picture.gate)) {
@@ -89,6 +89,9 @@ GateKind gateKind(const fala::Picture& picture) {
   }
   if (std::holds_alternative<fala::GateFetchFailed>(picture.gate)) {
     return GateKind::failed;
+  }
+  if (std::holds_alternative<fala::GateReady>(picture.gate)) {
+    return GateKind::ready;
   }
   const auto* blocked = std::get_if<fala::GateBlocked>(&picture.gate);
   if (blocked == nullptr) {
@@ -528,32 +531,15 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   }
   const GateKind kind = gateKind(picture_);
   if (kind == GateKind::permissions) {
-    const auto copy = fala::paint_gate(picture_.gate);
-    const auto rows = std::max<std::size_t>(copy.lines.size(), 1);
-    CGFloat css = 38 + 23 + 17 + 1 + static_cast<CGFloat>(rows) * 55 + 20 + 1;
-    if (copy.control != nullptr && copy.control[0] != '\0') {
-      css += 17 + 32;
-    }
-    return NSMakeSize(fala_ui::kPermsW, std::lround(css));
+    return NSMakeSize(fala_ui::kPermsW, 380);
   }
-  NSString* title = @"O Fala! precisa do modelo neste Mac.";
-  if (kind == GateKind::failed) {
-    const auto copy = fala::paint_gate(picture_.gate);
-    if (!copy.lines.empty()) {
-      title = utf(copy.lines[0]);
-    }
+  if (kind == GateKind::ready) {
+    return NSMakeSize(fala_ui::kDownloadW, 331);
   }
-  NSFont* font = FalaFont(20, 650, NO, NO);
-  const auto count = std::max<NSUInteger>(FalaBalance(title, font, 322, -0.36).count, 1);
-  const CGFloat titleH = static_cast<CGFloat>(count) * 23.2;
-  CGFloat bottom = 133 + titleH;
-  if (kind == GateKind::fetching) {
-    bottom += 17 + 5 + 7 + 12;
-  } else {
-    bottom += 7 + 18 + 34;
+  if (kind == GateKind::failed || kind == GateKind::model) {
+    return NSMakeSize(fala_ui::kDownloadW, 301);
   }
-  bottom += 22 + 1;
-  return NSMakeSize(fala_ui::kDownloadW, std::lround(bottom));
+  return NSMakeSize(fala_ui::kDownloadW, 290);
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
@@ -573,46 +559,52 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   [self drawDownload:kind];
 }
 
+- (void)drawMark:(NSString*)mark at:(NSPoint)origin {
+  const NSRect badge = NSMakeRect(origin.x - 8, origin.y - 6, 21, 21);
+  [fala_ui::Ember() setFill];
+  [[NSBezierPath bezierPathWithOvalInRect:badge] fill];
+  FalaStroke([NSBezierPath bezierPathWithOvalInRect:NSInsetRect(badge, 1, 1)], fala_ui::Paper(), 2);
+  FalaDrawText(mark, origin.x, origin.y, FalaFont(10, 700, NO, NO), fala_ui::BadgeInk(), 12, 0);
+}
+
 - (void)drawDownload:(GateKind)kind {
   close_ = FalaDrawChrome(self.bounds, @"MODELO LOCAL");
-  const NSRect brand = NSMakeRect(27, 63, 52, 52);
+  const NSRect brand = NSMakeRect(27, 62, 52, 52);
   FalaFill(FalaRound(brand, 14), fala_ui::Brand());
   FalaStroke(FalaRound(NSInsetRect(brand, 0.5, 0.5), 13.5), [NSColor colorWithSRGBRed:1 green:1 blue:1 alpha:0.07], 1);
-  NSFont* glyph = FalaFont(30, 400, YES, NO);
-  const CGSize glyphSize = FalaMeasure(@"f", glyph, 0);
-  FalaDrawText(@"f", NSMidX(brand) - glyphSize.width / 2, 73, glyph, fala_ui::Hex(0xF5EFE3), 30, 0);
-  if (kind == GateKind::failed) {
-    const NSRect badge = NSMakeRect(NSMaxX(brand) - 21 + 6, NSMaxY(brand) - 21 + 6, 21, 21);
-    [fala_ui::Ember() setFill];
-    [[NSBezierPath bezierPathWithOvalInRect:badge] fill];
-    FalaStroke([NSBezierPath bezierPathWithOvalInRect:NSInsetRect(badge, 1, 1)], fala_ui::Paper(), 2);
-    FalaDrawCentered(@"!", badge, FalaFont(10, 700, NO, NO), fala_ui::BadgeInk(), 0);
-  }
-  NSString* title = @"O Fala! precisa do modelo neste Mac.";
-  NSString* control = @"";
-  if (kind != GateKind::fetching) {
-    const auto copy = fala::paint_gate(picture_.gate);
-    if (!copy.lines.empty()) {
-      title = utf(copy.lines[0]);
-    }
-    control = utf(copy.control);
-  }
-  NSFont* font = FalaFont(20, 650, NO, NO);
-  NSArray<NSString*>* lines = FalaBalance(title, font, 322, -0.36);
-  CGFloat y = 133;
-  NSUInteger lineIndex = 0;
-  for (NSString* line in lines) {
-    // A segunda linha do Chrome fica 0,5 pt acima do passo de 23,2.
-    const CGFloat drawY = lineIndex == 0 ? y : y - 0.5;
-    FalaDrawText(line, 27, drawY, font, fala_ui::Heading(), 23.2, -0.36);
-    y += 23.2;
-    lineIndex += 1;
-  }
+  FalaDrawText(@"f", 48.19, 67, FalaFont(30, 400, YES, NO), fala_ui::Hex(0xF5EFE3), 30, 0);
+  FalaDrawText(@"PRIMEIRA TOMADA", 27, 133, FalaFont(9.5, 400, NO, NO), fala_ui::SideInk(), 12, 1.425);
+  NSString* title = @"Preparando o Fala!";
+  NSString* sub = @"O Fala! precisa do modelo neste Mac.";
+  NSString* fine = @"Sem conta, sem áudio à mostra. Só o texto entra.";
+  NSString* action = @"Baixar";
+  CGFloat actionY = 253.94;
+  BOOL meter = NO;
+  BOOL note = NO;
   if (kind == GateKind::fetching) {
+    sub = @"Baixando o modelo para este Mac. Uma vez só.";
+    meter = YES;
+    action = @"";
+  } else if (kind == GateKind::failed) {
+    title = @"O download falhou";
+    sub = @"O modelo não chegou ao Mac. Nada foi ativado.";
+    fine = @"Verifique a conexão e tente de novo.";
+    action = @"Tentar de novo";
+    [self drawMark:@"!" at:NSMakePoint(72.66, 104.50)];
+  } else if (kind == GateKind::ready) {
+    title = @"Pronto para ouvir";
+    sub = @"O modelo está neste Mac. A primeira tomada é sua.";
+    note = YES;
+    action = @"Começar";
+    actionY = 283.94;
+    [self drawMark:@"✓" at:NSMakePoint(69.88, 104.50)];
+  }
+  FalaDrawText(title, 27, 151, FalaFont(20, 650, NO, NO), fala_ui::Heading(), 23.2, -0.36);
+  FalaDrawText(sub, 27, 182.19, FalaFont(12, 400, NO, NO), fala_ui::TraySub(), 18, 0);
+  if (meter) {
     const auto* fetching = std::get_if<fala::GateFetching>(&picture_.gate);
     const double fraction = fetching == nullptr ? 0 : std::clamp(fetching->fraction, 0.0, 1.0);
-    const CGFloat meterTop = std::floor((y + 17) * 2.0) / 2.0;
-    const NSRect track = NSMakeRect(27, meterTop, 320, 5);
+    const NSRect track = NSMakeRect(27, 216, 320, 5);
     FalaFill(FalaRound(track, 2.5), fala_ui::MeterTrack());
     NSRect fill = track;
     fill.size.width *= fraction;
@@ -620,36 +612,70 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
       FalaFill(FalaRound(fill, 2.5), fala_ui::Ember());
     }
     NSString* percent = [NSString stringWithFormat:@"%d%%", (int)std::lround(fraction * 100.0)];
-    FalaDrawText(percent, 27, NSMaxY(track) + 7, FalaFont(10, 400, NO, YES), fala_ui::Hex(0x8A7F6E), 12, 0);
+    NSFont* meta = FalaFont(10, 400, NO, YES);
+    FalaDrawText(percent, 27, 228.19, meta, fala_ui::Hex(0x8A7F6E), 12, 0);
+    if (fetching != nullptr && fetching->minutes > 0) {
+      NSString* eta = fetching->minutes == 1
+                          ? @"1 min restante"
+                          : [NSString stringWithFormat:@"%d min restantes", fetching->minutes];
+      const CGFloat width = FalaMeasure(eta, meta, 0).width;
+      FalaDrawText(eta, 347 - width, 228.19, meta, fala_ui::Hex(0x8A7F6E), 12, 0);
+    }
+  }
+  if (note) {
+    const NSRect dot = NSMakeRect(27, 221, 5, 5);
+    [fala_ui::Ember() setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:dot] fill];
+    FalaDrawText(@"O modelo está pronto para ouvir.", 39, 216.19, FalaFont(11, 400, NO, NO), fala_ui::Hex(0x6E6455), 15,
+                 0);
+  }
+  if (fine.length != 0 && kind != GateKind::ready) {
+    const CGFloat fineY = kind == GateKind::fetching ? 254.19 : 213.19;
+    FalaDrawText(fine, 27, fineY, FalaFont(9.5, 400, NO, NO), fala_ui::FineInk(), 14, 0);
+  } else if (kind == GateKind::ready) {
+    FalaDrawText(fine, 27, 243.19, FalaFont(9.5, 400, NO, NO), fala_ui::FineInk(), 14, 0);
+  }
+  if (action.length == 0) {
     return;
   }
-  if (control.length == 0) {
-    return;
-  }
-  pull_ = NSMakeRect(27, y + 7 + 18, 320, 34);
+  pull_ = NSMakeRect(27, actionY - 10, 320, 34);
   pullOn_ = YES;
-  drawButton(pull_, control, FalaFont(12, 600, NO, NO), fala_ui::Hex(0x211D17), fala_ui::Hex(0xF7F2E8), 7, nil);
+  FalaFill(FalaRound(pull_, 7), fala_ui::Hex(0x211D17));
+  NSFont* button = FalaFont(12, 600, NO, NO);
+  const CGFloat width = FalaMeasure(action, button, 0).width;
+  const CGFloat textX = kind == GateKind::ready ? 160.48 : (kind == GateKind::failed ? 143.36 : 27 + (320 - width) / 2);
+  FalaDrawText(action, textX, actionY, button, fala_ui::Hex(0xF7F2E8), 14, 0);
 }
 
 - (void)drawPermissions {
   close_ = FalaDrawChrome(self.bounds, @"ACESSO");
-  const auto copy = fala::paint_gate(picture_.gate);
-  NSFont* font = FalaFont(12.5, 600, NO, NO);
-  NSColor* ink = fala_ui::Hex(0x2B261F);
+  FalaDrawText(@"PRIMEIROS PASSOS", 25, 61, FalaFont(9.5, 400, NO, NO), fala_ui::SideInk(), 12, 1.425);
+  FalaDrawText(@"Três permissões, uma tomada.", 25, 79, FalaFont(20, 650, NO, NO), fala_ui::Heading(), 23.2, -0.36);
+  FalaDrawText(@"Para ouvir, colar no campo ativo e ler a Option direita.", 25, 110.19, FalaFont(12, 400, NO, NO),
+               fala_ui::TraySub(), 18, 0);
+  const fala::Blocker rows[] = {fala::Blocker::microphone, fala::Blocker::accessibility,
+                                fala::Blocker::input_monitoring};
+  const char* names[] = {"Microfone", "Acessibilidade", "Monitoramento de entrada"};
+  const char* helps[] = {"para ouvir a tomada", "para colar no campo ativo", "para a Option direita"};
+  const CGFloat nameY[] = {158.19, 213.19, 268.19};
+  const CGFloat rowCenter[] = {171.5, 226.5, 281.5};
+  const CGFloat rules[] = {144, 199, 254, 309};
+  std::set<fala::Blocker> missing;
+  if (const auto* blocked = std::get_if<fala::GateBlocked>(&picture_.gate)) {
+    missing = blocked->missing;
+  }
+  int granted = 0;
   NSColor* iconBg = [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.07];
-  CGFloat y = 78;
-  FalaFillRect(NSMakeRect(25, y, NSWidth(self.bounds) - 50, 1), fala_ui::PaperLine());
-  y += 1;
-  for (std::size_t index = 0; index < copy.lines.size() && index < copy.blockers.size(); ++index) {
-    NSString* text = utf(copy.lines[index]);
-    if (text.length == 0) {
-      continue;
+  for (int index = 0; index < 3; ++index) {
+    const BOOL on = missing.count(rows[index]) == 0;
+    if (on) {
+      granted += 1;
     }
-    const auto blocker = copy.blockers[index];
-    const NSRect row = NSMakeRect(25, y, NSWidth(self.bounds) - 50, 55);
-    const NSRect icon = NSMakeRect(25, y + (55 - 30) / 2.0, 30, 30);
+    const CGFloat y = nameY[index];
+    const CGFloat center = rowCenter[index];
+    const NSRect icon = NSMakeRect(25, center - 15, 30, 30);
     FalaFill(FalaRound(icon, 8), iconBg);
-    switch (blocker) {
+    switch (rows[index]) {
       case fala::Blocker::microphone:
         FalaMicIcon(icon);
         break;
@@ -660,28 +686,33 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
         FalaKeyboardIcon(icon);
         break;
       case fala::Blocker::model:
-        FalaDownloadIcon(icon);
         break;
     }
-    NSArray<NSString*>* wrapped = FalaWrap(text, font, 286, 0);
-    const CGFloat pitch = 15;
-    const CGFloat block = static_cast<CGFloat>(std::max<NSUInteger>(wrapped.count, 1)) * pitch;
-    const CGFloat nudge = wrapped.count > 1 ? 1.0 : 0.5;
-    CGFloat lineY = y + (55 - block) / 2.0 - nudge;
-    for (NSString* line in wrapped) {
-      FalaDrawText(line, 67, lineY, font, ink, pitch, 0);
-      lineY += pitch;
-    }
-    FalaFillRect(NSMakeRect(25, NSMaxY(row) - 1, NSWidth(row), 1), fala_ui::PaperLine());
-    lines_.push_back(LineHit{row, blocker});
-    y += 55;
+    FalaDrawText(utf(names[index]), 67, y, FalaFont(12.5, 600, NO, NO), fala_ui::Hex(0x2B261F), 16, 0);
+    FalaDrawText(utf(helps[index]), 67, y + 16, FalaFont(10.5, 400, NO, NO), fala_ui::Hex(0x877C6B), 14, 0);
+    const NSRect toggle = NSMakeRect(365, center - 10, 34, 20);
+    FalaFill(FalaRound(toggle, 10), on ? fala_ui::Ember() : [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0
+                                                                                      blue:0x20 / 255.0 alpha:0.22]);
+    const NSRect knob = NSMakeRect(on ? 381 : 367, center - 8, 16, 16);
+    FalaFill(FalaRound(NSOffsetRect(knob, 0, 1), 8), [NSColor colorWithSRGBRed:0 green:0 blue:0 alpha:0.16]);
+    FalaFill(FalaRound(knob, 8), fala_ui::Hex(0xFFFDF8));
+    lines_.push_back(LineHit{NSMakeRect(24, center - 27.5, 376, 55), rows[index]});
   }
-  if (copy.control != nullptr && copy.control[0] != '\0') {
-    pull_ = NSMakeRect(NSWidth(self.bounds) - 25 - 120, y + 17, 120, 32);
-    pullOn_ = YES;
-    drawButton(pull_, utf(copy.control), FalaFont(12, 600, NO, NO), fala_ui::Hex(0x211D17), fala_ui::Hex(0xF7F2E8), 7,
-               nil);
+  for (CGFloat rule : rules) {
+    FalaFillRect(NSMakeRect(24, rule, 376, 1), fala_ui::PaperLine());
   }
+  NSString* count = [NSString stringWithFormat:@"%d de 3 concedidas", granted];
+  FalaDrawText(count, 25, 337.19, FalaFont(10, 400, NO, NO), fala_ui::Hex(0x8A7F6E), 12, 0);
+  const BOOL enabled = granted == 3;
+  pull_ = NSMakeRect(300, 328, 100, 32);
+  pullOn_ = enabled;
+  if (enabled) {
+    FalaFill(FalaRound(pull_, 7), fala_ui::Hex(0x211D17));
+  } else {
+    FalaFill(FalaRound(pull_, 7), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.13]);
+  }
+  FalaDrawText(@"Continuar", 326.84, 335.69, FalaFont(12, 600, NO, NO),
+               enabled ? fala_ui::Hex(0xF7F2E8) : fala_ui::Hex(0x9D9280), 14, 0);
 }
 
 - (void)mouseDown:(NSEvent*)event {

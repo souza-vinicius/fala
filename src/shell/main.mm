@@ -351,7 +351,26 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   [self attempt:^fala::Picture { return surfaces.gate().pull(); }];
 }
 
+- (void)gateAction {
+  if (std::holds_alternative<fala::GateReady>(shown.gate)) {
+    [self attempt:^fala::Picture { return surfaces.gate().begin(); }];
+    return;
+  }
+  const auto* blocked = std::get_if<fala::GateBlocked>(&shown.gate);
+  if (blocked != nullptr && blocked->missing.count(fala::Blocker::model) == 0) {
+    [self attempt:^fala::Picture { return surfaces.gate().begin(); }];
+    return;
+  }
+  [self pullModel];
+}
+
 - (void)openBlocker:(fala::Blocker)blocker {
+  const auto* blocked = std::get_if<fala::GateBlocked>(&shown.gate);
+  const bool missing = blocked != nullptr && blocked->missing.count(blocker) != 0;
+  if (!missing) {
+    fala::reveal_permission(blocker);
+    return;
+  }
   switch (blocker) {
     case fala::Blocker::microphone:
       fala::request_microphone();
@@ -646,7 +665,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 
   gate = [[FalaGateView alloc] initWithFrame:NSMakeRect(0, 0, 374, 243)];
   gate.onPull = ^{
-    [weak pullModel];
+    [weak gateAction];
   };
   gate.onLine = ^(fala::Blocker blocker) {
     [weak openBlocker:blocker];

@@ -17,6 +17,8 @@ enum class ModelProgressKind { fetching, failed, ready };
 struct ModelProgress {
   ModelProgressKind kind = ModelProgressKind::ready;
   double fraction = 0;
+  // Minutos arredondados para cima. Negativo enquanto os primeiros 3 s não têm taxa.
+  int minutes = -1;
 };
 
 struct FieldToken {

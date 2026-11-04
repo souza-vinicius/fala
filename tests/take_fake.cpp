@@ -679,11 +679,11 @@ void check_closed_paths(const fala::Limits& limits) {
     CHECK(permission->missing.count(fala::Blocker::accessibility) == 0);
     CHECK(permission->missing.count(fala::Blocker::input_monitoring) == 0);
     harness.models.is_ready = false;
-    CHECK(harness.gate().first_screen() == fala::FirstScreen::permissions);
+    CHECK(harness.gate().first_screen() == fala::FirstScreen::model);
     const auto* both = std::get_if<fala::GateBlocked>(&harness.painted.gate);
     CHECK(both != nullptr);
     CHECK(both->missing.count(fala::Blocker::model) == 1);
-    CHECK(both->missing.count(fala::Blocker::microphone) == 1);
+    CHECK(both->missing.count(fala::Blocker::microphone) == 0);
   }
   {
     Harness harness;
@@ -700,6 +700,9 @@ void check_closed_paths(const fala::Limits& limits) {
   {
     Harness harness;
     CHECK(harness.clock.armed == 1);
+    CHECK(fala::eta_minutes(std::chrono::seconds(2), std::chrono::seconds(2), 100, 1000) == -1);
+    CHECK(fala::eta_minutes(std::chrono::seconds(4), std::chrono::seconds(10), 50, 100) == 1);
+    CHECK(fala::eta_minutes(std::chrono::seconds(4), std::chrono::seconds(10), 50, 301) == 2);
   }
   {
     Harness harness;
@@ -716,15 +719,13 @@ void check_closed_paths(const fala::Limits& limits) {
   }
   {
     fala::GateBlocked both;
-    both.missing = {fala::Blocker::model, fala::Blocker::microphone};
+    both.missing = {fala::Blocker::microphone};
     auto blank = fala::paint_gate(both);
-    CHECK(blank.lines.size() == 2);
-    CHECK(blank.blockers.size() == 2);
+    CHECK(blank.lines.size() == 3);
+    CHECK(blank.blockers.size() == 3);
     CHECK(blank.blockers[0] == fala::Blocker::microphone);
-    CHECK(blank.blockers[1] == fala::Blocker::model);
-    CHECK(std::string(blank.lines[0]) == "O microfone deixa o Fala! ouvir a tomada.");
-    CHECK(std::string(blank.lines[1]) == "O Fala! precisa do modelo neste Mac.");
-    CHECK(std::string(blank.control) == "Baixar");
+    CHECK(std::string(blank.lines[0]) == "Microfone");
+    CHECK(std::string(blank.control) == "Continuar");
     fala::GateBlocked model;
     model.missing = {fala::Blocker::model};
     auto download = fala::paint_gate(model);
@@ -735,7 +736,7 @@ void check_closed_paths(const fala::Limits& limits) {
     CHECK(std::string(download.control) == "Baixar");
     fala::GateFetchFailed failed;
     auto again = fala::paint_gate(failed);
-    CHECK(std::string(again.lines[0]) == "O download falhou.");
+    CHECK(std::string(again.lines[0]) == "O download falhou");
     CHECK(std::string(again.control) == "Tentar de novo");
   }
   {
@@ -831,35 +832,39 @@ void check_permissions_recheck() {
   Harness harness;
   harness.permissions.blockers = {fala::Blocker::accessibility, fala::Blocker::input_monitoring};
   CHECK(harness.gate().first_screen() == fala::FirstScreen::permissions);
-  CHECK(line_has(harness.painted, "acessibilidade"));
-  CHECK(line_has(harness.painted, "monitoramento"));
-  CHECK(!line_has(harness.painted, "microfone"));
+  CHECK(line_has(harness.painted, "Acessibilidade"));
+  CHECK(line_has(harness.painted, "Monitoramento"));
+  CHECK(line_has(harness.painted, "Microfone"));
+  const auto* open = std::get_if<fala::GateBlocked>(&harness.painted.gate);
+  CHECK(open != nullptr);
+  CHECK(open->missing.count(fala::Blocker::microphone) == 0);
+  CHECK(open->missing.count(fala::Blocker::accessibility) == 1);
 
   harness.permissions.blockers = {fala::Blocker::input_monitoring};
   CHECK(harness.clock.fire);
   harness.clock.fire(kT0);
-  CHECK(line_has(harness.painted, "monitoramento"));
-  CHECK(!line_has(harness.painted, "acessibilidade"));
-  CHECK(std::holds_alternative<fala::GateBlocked>(harness.painted.gate));
+  const auto* narrowed = std::get_if<fala::GateBlocked>(&harness.painted.gate);
+  CHECK(narrowed != nullptr);
+  CHECK(narrowed->missing.size() == 1);
+  CHECK(narrowed->missing.count(fala::Blocker::input_monitoring) == 1);
 
   harness.permissions.blockers = {};
-  const auto idle = harness.gate().recheck();
-  CHECK(std::holds_alternative<fala::GateClear>(idle.gate));
-  CHECK(std::holds_alternative<fala::CardIdle>(idle.card));
-  CHECK(fala::paint_gate(idle.gate).lines.empty());
+  const auto waiting = harness.gate().recheck();
+  const auto* empty = std::get_if<fala::GateBlocked>(&waiting.gate);
+  CHECK(empty != nullptr);
+  CHECK(empty->missing.empty());
+  const auto closed = harness.gate().begin();
+  CHECK(std::holds_alternative<fala::GateClear>(closed.gate));
+  CHECK(std::holds_alternative<fala::CardIdle>(closed.card));
 
   harness.models.is_ready = false;
   harness.permissions.blockers = {fala::Blocker::accessibility, fala::Blocker::input_monitoring};
-  CHECK(harness.gate().first_screen() == fala::FirstScreen::permissions);
-  harness.permissions.blockers = {};
-  const auto download = harness.gate().recheck();
-  const auto* blocked = std::get_if<fala::GateBlocked>(&download.gate);
-  CHECK(blocked != nullptr);
-  CHECK(blocked->missing.size() == 1);
-  CHECK(blocked->missing.count(fala::Blocker::model) == 1);
-  CHECK(std::string(fala::paint_gate(download.gate).control) == "Baixar");
-  CHECK(!line_has(download, "acessibilidade"));
-  CHECK(!line_has(download, "monitoramento"));
+  CHECK(harness.gate().first_screen() == fala::FirstScreen::model);
+  const auto* download = std::get_if<fala::GateBlocked>(&harness.painted.gate);
+  CHECK(download != nullptr);
+  CHECK(download->missing.size() == 1);
+  CHECK(download->missing.count(fala::Blocker::model) == 1);
+  CHECK(std::string(fala::paint_gate(harness.painted.gate).control) == "Baixar");
 }
 
 double fetching_fraction(const fala::Picture& picture) {
@@ -892,12 +897,13 @@ void check_model_progress() {
     harness.models.prog.kind = fala::ModelProgressKind::ready;
     harness.models.prog.fraction = 1;
     harness.models.notify();
-    CHECK(std::holds_alternative<fala::GateClear>(harness.painted.gate));
+    CHECK(std::holds_alternative<fala::GateReady>(harness.painted.gate));
     CHECK(std::holds_alternative<fala::CardIdle>(harness.painted.card));
     CHECK(harness.speech.preloads == 1);
     harness.models.notify();
     CHECK(harness.speech.preloads == 1);
-    CHECK(std::holds_alternative<fala::GateClear>(harness.painted.gate));
+    CHECK(std::holds_alternative<fala::GateReady>(harness.painted.gate));
+    CHECK(std::holds_alternative<fala::GateClear>(harness.gate().begin().gate));
   }
   {
     Harness harness;
@@ -907,13 +913,15 @@ void check_model_progress() {
     harness.models.prog.kind = fala::ModelProgressKind::ready;
     harness.models.prog.fraction = 1;
     harness.models.notify();
-    const auto* blocked = std::get_if<fala::GateBlocked>(&harness.painted.gate);
+    CHECK(std::holds_alternative<fala::GateReady>(harness.painted.gate));
+    const auto opened = harness.gate().begin();
+    const auto* blocked = std::get_if<fala::GateBlocked>(&opened.gate);
     CHECK(blocked != nullptr);
     CHECK(blocked != nullptr && blocked->missing.count(fala::Blocker::microphone) == 1);
     CHECK(blocked != nullptr && blocked->missing.size() == 1);
-    const auto copy = fala::paint_gate(harness.painted.gate);
-    CHECK(copy.lines.size() == 1);
-    CHECK(std::string(copy.lines[0]) == "O microfone deixa o Fala! ouvir a tomada.");
+    const auto copy = fala::paint_gate(opened.gate);
+    CHECK(copy.lines.size() == 3);
+    CHECK(std::string(copy.lines[0]) == "Microfone");
     CHECK(harness.speech.preloads == 1);
     harness.models.notify();
     CHECK(harness.speech.preloads == 1);

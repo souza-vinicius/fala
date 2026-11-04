@@ -81,16 +81,24 @@ fala::Picture cardPicture(const std::string& nome) {
     return picture;
   }
   if (nome == "download em curso") {
-    picture.gate = fala::GateFetching{0.62};
+    picture.gate = fala::GateFetching{0.62, 3};
     return picture;
   }
-  if (nome == "download falhou" || nome == "download pronto") {
+  if (nome == "download falhou") {
     picture.gate = fala::GateFetchFailed{};
     return picture;
   }
-  if (nome == "permissões" || nome == "permissões com 2 de 3") {
+  if (nome == "download pronto") {
+    picture.gate = fala::GateReady{};
+    return picture;
+  }
+  if (nome == "permissões") {
     picture.gate = fala::GateBlocked{
         {fala::Blocker::microphone, fala::Blocker::accessibility, fala::Blocker::input_monitoring}};
+    return picture;
+  }
+  if (nome == "permissões com 2 de 3") {
+    picture.gate = fala::GateBlocked{{fala::Blocker::input_monitoring}};
     return picture;
   }
   if (nome == "recortes no cartão com Colado") {

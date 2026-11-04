@@ -21,6 +21,7 @@ class Engine : public Top, public TrayWindow, public Gate {
   Picture pull() override;
   FirstScreen first_screen() override;
   Picture recheck() override;
+  Picture begin() override;
 
  private:
   Picture picture(bool chime, Accent accent) const;
@@ -50,6 +51,7 @@ class Engine : public Top, public TrayWindow, public Gate {
   int depth_ = 0;
   TakeId next_id_ = 1;
   bool model_armed_ = false;
+  bool hold_permissions_ = false;
 };
 
 }  // namespace fala

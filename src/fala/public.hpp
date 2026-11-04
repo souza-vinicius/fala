@@ -28,6 +28,8 @@ class Gate {
   virtual Picture pull() = 0;
   virtual FirstScreen first_screen() = 0;
   virtual Picture recheck() = 0;
+  // Começar, na janela Pronto, ou Continuar, nas permissões.
+  virtual Picture begin() = 0;
 };
 
 }  // namespace fala

@@ -81,14 +81,18 @@ void Engine::note_model() {
           fraction = fetching->fraction;
         }
       }
-      gate_ = GateFetching{fraction};
+      gate_ = GateFetching{fraction, progress.minutes};
     }
   } else if (progress.kind == ModelProgressKind::failed) {
     if (std::holds_alternative<GateFetching>(gate_)) {
       gate_ = GateFetchFailed{};
     }
   } else if (std::holds_alternative<GateFetching>(gate_) || std::holds_alternative<GateFetchFailed>(gate_)) {
-    settle_ready();
+    if (!model_armed_ && deps_.speech != nullptr) {
+      model_armed_ = true;
+      deps_.speech->preload();
+    }
+    gate_ = GateReady{};
   }
   if (depth_ != 0) {
     return;
@@ -142,7 +146,14 @@ Picture Engine::gesture(Source source, Edge edge, Instant now) {
   if (std::holds_alternative<PhaseIdle>(state_.phase) && edge == Edge::down) {
     auto missing = blockers(source);
     if (!missing.empty()) {
-      gate_ = GateBlocked{missing};
+      if (missing.count(Blocker::model) != 0) {
+        hold_permissions_ = false;
+        gate_ = GateBlocked{{Blocker::model}};
+      } else {
+        hold_permissions_ = true;
+        missing.erase(Blocker::model);
+        gate_ = GateBlocked{std::move(missing)};
+      }
       auto pic = picture(false, accent);
       pic.consumed = true;
       return pic;
@@ -305,7 +316,7 @@ Picture Engine::pull() {
     } else if (progress.kind == ModelProgressKind::ready) {
       settle_ready();
     } else {
-      gate_ = GateFetching{progress.fraction};
+      gate_ = GateFetching{progress.fraction, progress.minutes};
     }
   }
   return picture(false, AccentQuiet{});
@@ -324,17 +335,49 @@ FirstScreen Engine::first_screen() {
       draw_(picture(false, AccentQuiet{}));
     }
   };
-  if (permission) {
-    gate_ = GateBlocked{std::move(missing)};
-    paint();
-    return FirstScreen::permissions;
-  }
   if (model) {
+    hold_permissions_ = false;
     gate_ = GateBlocked{{Blocker::model}};
     paint();
     return FirstScreen::model;
   }
+  if (permission) {
+    missing.erase(Blocker::model);
+    hold_permissions_ = true;
+    gate_ = GateBlocked{std::move(missing)};
+    paint();
+    return FirstScreen::permissions;
+  }
+  hold_permissions_ = false;
   return FirstScreen::none;
+}
+
+Picture Engine::begin() {
+  Depth depth(depth_);
+  advance(now_);
+  if (std::holds_alternative<GateReady>(gate_)) {
+    auto missing = blockers(Source::from_key(state_.shortcut));
+    missing.erase(Blocker::model);
+    if (!missing.empty()) {
+      hold_permissions_ = true;
+      gate_ = GateBlocked{std::move(missing)};
+    } else {
+      hold_permissions_ = false;
+      gate_ = GateClear{};
+    }
+  } else if (hold_permissions_) {
+    auto missing = blockers(Source::from_key(state_.shortcut));
+    missing.erase(Blocker::model);
+    if (missing.empty()) {
+      hold_permissions_ = false;
+      gate_ = GateClear{};
+    }
+  }
+  auto pic = picture(false, AccentQuiet{});
+  if (draw_) {
+    draw_(pic);
+  }
+  return pic;
 }
 
 Picture Engine::recheck() {
@@ -349,14 +392,11 @@ Picture Engine::recheck() {
 }
 
 void Engine::refresh_gate() {
-  if (!std::holds_alternative<GateBlocked>(gate_)) {
+  if (!hold_permissions_) {
     return;
   }
   auto missing = blockers(Source::from_key(state_.shortcut));
-  if (missing.empty()) {
-    gate_ = GateClear{};
-    return;
-  }
+  missing.erase(Blocker::model);
   gate_ = GateBlocked{std::move(missing)};
 }
 

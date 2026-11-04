@@ -12,6 +12,7 @@ Key right_option_key();
 void request_microphone();
 void request_accessibility();
 void request_input_monitoring();
+void reveal_permission(Blocker blocker);
 
 class SystemPermissions : public Permissions {
  public:
