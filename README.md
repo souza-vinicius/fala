@@ -2,7 +2,7 @@
 
 Ditado no Mac, com o modelo no aparelho. A pessoa fala e o texto entra no campo ativo. O mesmo texto fica um tempo na bandeja, no notch e no Dock.
 
-A prova nativa nomeou a stack. A linguagem é C++. O binding é a biblioteca mtmd do llama.cpp 0.8.0, build 12024. O arquivo é o Gemma 4 E4B em GGUF Q4_0, com o projetor multimodal BF16, de `ggml-org/gemma-4-E4B-it-GGUF`. O registro e as medidas da família estão em [docs/adr/0001-gemma-no-aparelho.md](docs/adr/0001-gemma-no-aparelho.md). O corpus e o comando estão em `proof/`. Manter o modelo carregado, além dessa medida, continua em aberto.
+A prova nativa nomeou a stack. A linguagem é C++. O binding é a biblioteca mtmd do llama.cpp 0.8.0, build 12024, ligada no processo do Fala!. O modelo carrega na abertura e fica enquanto o app está aberto. O arquivo é o Gemma 4 E4B em GGUF Q4_0, com o projetor multimodal BF16, de `ggml-org/gemma-4-E4B-it-GGUF`. O registro e as medidas da família estão em [docs/adr/0001-gemma-no-aparelho.md](docs/adr/0001-gemma-no-aparelho.md). O corpus e o comando estão em `proof/`.
 
 ## Onde ler
 
@@ -19,4 +19,12 @@ Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os term
 
 ## Código
 
-`make` compila o código neste Mac e roda os testes. `make app` gera o Fala.app. A pessoa abre esse aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede é o download do modelo, quando a pessoa pede.
+```sh
+git submodule update --init
+make
+make modelo-local
+make app
+open Fala.app
+```
+
+`git submodule update --init` traz o llama.cpp fixado na prova. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` liga os dois arquivos E4B de `proof/models` em `~/Library/Application Support/Fala/modelo`, sem copiar os gigabytes. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.

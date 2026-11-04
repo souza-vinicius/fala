@@ -93,7 +93,7 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 | Os bytes depois de `stop`, até o modelo ou o descarte | `writing.buffer` | Ou `here(Audio)`, ou já `handed` ao `Speech`. Nunca os dois. |
 | Campo e leitura de volta | `Field` | Capturado no começo. A entrega usa essa captura. A cola captura de novo. |
 | Conteúdo da área de transferência | `Pasteboard` | `borrow` na entrega e na cola. `replace` na cópia da janela. Guardada não chama. |
-| Fala que entra, texto que sai, arquivo e residência | `Speech` | A tomada chama `transcribe`. Não escolhe o arquivo. |
+| Fala que entra, texto que sai, arquivo e residência | `Speech` | A tomada chama `transcribe`. A porta real carrega o modelo uma vez, no processo, quando o app abre. |
 | O arquivo do modelo e o download | `Models` | `Gate.pull` começa. Sem arquivo completo, não há tomada. |
 | Fatos das permissões | `Permissions` | Só `blockers` lê. |
 | Os números | `Limits`, privado | Constantes de prazo, teto, cartão, contagem, teto da escuta e limiar de segura. O PRD é onde a pessoa lê. A conferência falha se divergirem. Não é porta. |
@@ -454,7 +454,7 @@ O dono fechou o corpo. O requisito está no PRD. Este mapa descreve a função.
 | Prazo e teto no mesmo passe | `same_instant_tie` remove primeiro quem passou do prazo e depois aplica o teto. |
 | Tecla trocada | `Permissions.missing` usa o mesmo monitoramento de entrada para qualquer tecla do atalho. Concedida, a tecla começa a tomada. |
 | Primeira tela | Se falta permissão, `first_screen` devolve permissions, mesmo com o modelo faltando. O gate guarda os dois e o download pode ser pedido ao lado. Se só falta o modelo, devolve model. |
-| Modelo residente | Carrega quando o app abre e fica enquanto o Fala! está aberto. O corpo em `Speech` é a tarefa seguinte. |
+| Modelo residente | Desde 3/11/2026 a porta `Speech` roda no processo do Fala!. O modelo carrega na abertura e fica enquanto o app está aberto, para a tomada não pagar a carga fria. |
 | Fala maior que o teto | No teto da escuta, `advance` chama `end_listening` e a tomada segue para Escrevendo. Não há junção. |
 | Escrita no cursor | `write_and_read_back` insere no cursor. A seleção permanece. |
 | Como o processo sobe | Aplicativo que a pessoa abre, com ícone no Dock, e que permanece aberto. Não entra no login. |

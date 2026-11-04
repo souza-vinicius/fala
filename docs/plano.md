@@ -114,7 +114,7 @@ O dono fechou o corpo. O requisito está no PRD. Uma decisão em aberto não par
 - No mesmo passe, o prazo poda antes do teto.
 - A tecla nova usa a mesma permissão de monitoramento de entrada e começa a tomada, em toque e em segura.
 - Quando faltam o modelo e as permissões, a primeira tela mostra as permissões. O download pode ser pedido ao lado.
-- O modelo carrega na abertura e fica enquanto o Fala! está aberto. O corpo dessa residência é a tarefa seguinte.
+- O modelo carrega na abertura e fica enquanto o Fala! está aberto. O corpo está na porta `Speech`.
 - No teto da escuta a tomada termina e segue para Escrevendo. Fala maior que o teto não é juntada.
 
 ## Fora deste plano

@@ -10,11 +10,13 @@
 #include <ApplicationServices/ApplicationServices.h>
 #include <Carbon/Carbon.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <mutex>
 #include <filesystem>
 #include <fstream>
+#include <cstdlib>
 #include <iostream>
 #include <spawn.h>
 #include <stdexcept>
@@ -70,14 +72,22 @@ class SilentSpeech : public fala::Speech {
 
 class CorpusMic : public fala::Mic {
  public:
-  explicit CorpusMic(fala::Audio audio) : audio_(std::move(audio)) {}
+  explicit CorpusMic(std::vector<fala::Audio> audios) : audios_(std::move(audios)) {}
   void start() override { ++starts; }
-  fala::Audio stop() override { return audio_; }
+  fala::Audio stop() override {
+    if (audios_.empty()) {
+      return {};
+    }
+    const auto index = std::min(next_, audios_.size() - 1);
+    ++next_;
+    return audios_[index];
+  }
   bool silent(const fala::Audio& audio) override { return fala::samples_silent(audio); }
   int starts = 0;
 
  private:
-  fala::Audio audio_;
+  std::vector<fala::Audio> audios_;
+  std::size_t next_ = 0;
 };
 
 class CountMic : public fala::Mic {
@@ -276,8 +286,8 @@ fala::Picture notch_take(fala::Top& top, fala::Instant now) {
   return top.gesture(fala::Source::notch(), fala::Edge::down, now + std::chrono::milliseconds(2));
 }
 
-fala::Audio corpus_pcm() {
-  std::ifstream in("proof/corpus/curto-deploy.wav", std::ios::binary);
+fala::Audio corpus_pcm(const char* name) {
+  std::ifstream in(std::string("proof/corpus/") + name, std::ios::binary);
   std::vector<unsigned char> file((std::istreambuf_iterator<char>(in)), {});
   for (std::size_t index = 12; index + 8 <= file.size();) {
     const std::string id(file.begin() + static_cast<std::ptrdiff_t>(index),
@@ -623,15 +633,22 @@ void check_download() {
   std::filesystem::remove_all(dir);
 }
 
-void check_corpus_take() {
+void check_corpus_take(const std::filesystem::path& models) {
   const auto dir = std::filesystem::temp_directory_path() / "fala-etapa4-tomada";
   std::filesystem::remove_all(dir);
   auto host = open_host();
   show_host(host, "empty");
   CHECK(wait_front(host.pid));
-  fala::Machine machine{"proof/models", dir, "fala.teste.tomada"};
+  fala::Machine machine{models, dir, "fala.teste.tomada"};
   CHECK(machine.models.ready());
-  CorpusMic mic(corpus_pcm());
+  const auto loaded = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+  while (machine.speech.loads() == 0 && std::chrono::steady_clock::now() < loaded) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  CHECK(machine.speech.loads() == 1);
+  std::cout << "medida carga " << machine.speech.load_seconds() << " s cargas " << machine.speech.loads()
+            << std::endl;
+  CorpusMic mic({corpus_pcm("curto-deploy.wav"), corpus_pcm("curto-review.wav")});
   auto deps = machine.deps();
   deps.mic = &mic;
   machine.pasteboard.replace(fala::accept_plain("antes").value());
@@ -642,55 +659,96 @@ void check_corpus_take() {
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
   });
+  struct ReleaseFocus {
+    std::atomic<bool>& hold;
+    std::thread& focus;
+    ~ReleaseFocus() {
+      hold = false;
+      if (focus.joinable()) {
+        focus.join();
+      }
+    }
+  } release{hold, focus};
   std::mutex paint_mu;
   fala::Picture painted;
   auto surfaces = fala::open(deps, [&](const fala::Picture& picture) {
     std::lock_guard<std::mutex> lock(paint_mu);
     painted = picture;
   });
-  const auto picture = notch_take(surfaces.top(), kT0);
-  CHECK(std::holds_alternative<fala::CardWriting>(picture.card));
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
-  while (std::chrono::steady_clock::now() < deadline) {
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
-    std::lock_guard<std::mutex> lock(paint_mu);
-    if (delivered(painted) || held(painted) || discarded(painted)) {
+  struct Measured {
+    double ms = 0;
+    fala::Picture picture;
+    std::string field;
+  };
+  auto finish_take = [&](fala::Instant now) {
+    {
+      std::lock_guard<std::mutex> lock(paint_mu);
+      painted = {};
+    }
+    surfaces.top().gesture(fala::Source::notch(), fala::Edge::down, now);
+    surfaces.top().gesture(fala::Source::notch(), fala::Edge::up, now + std::chrono::milliseconds(1));
+    const auto ended = std::chrono::steady_clock::now();
+    const auto writing =
+        surfaces.top().gesture(fala::Source::notch(), fala::Edge::down, now + std::chrono::milliseconds(2));
+    CHECK(std::holds_alternative<fala::CardWriting>(writing.card));
+    Measured measured;
+    const auto deadline = ended + std::chrono::seconds(180);
+    while (std::chrono::steady_clock::now() < deadline) {
+      CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+      bool stopped = false;
+      {
+        std::lock_guard<std::mutex> lock(paint_mu);
+        stopped = delivered(painted) || held(painted) || discarded(painted);
+        if (stopped) {
+          measured.picture = painted;
+        }
+      }
+      if (!stopped) {
+        continue;
+      }
+      measured.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ended).count();
+      const auto read_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      while (std::chrono::steady_clock::now() < read_deadline) {
+        activate_process(static_cast<int>(host.pid));
+        measured.field = focused_value();
+        if (!measured.field.empty()) {
+          break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+      }
       break;
     }
-  }
-  hold = false;
-  focus.join();
-  {
-    std::lock_guard<std::mutex> lock(paint_mu);
-    std::cerr << "take ended delivered=" << delivered(painted) << " held=" << held(painted)
-              << " discarded=" << discarded(painted) << " clips=" << machine.clips.load().size() << "\n";
-    if (!machine.clips.load().empty()) {
-      std::cerr << "clip text: " << machine.clips.load()[0].text.value() << "\n";
-    }
-  }
-  CHECK(wait_front(host.pid));
-  const auto received = focused_value();
-  std::cout << "field received: " << received << "\n";
-  fala::Picture done;
-  {
-    std::lock_guard<std::mutex> lock(paint_mu);
-    done = painted;
-  }
-  CHECK(delivered(done));
-  CHECK(!received.empty());
-  CHECK(received.find("deploy") != std::string::npos);
+    return measured;
+  };
+  const auto deploy = finish_take(kT0);
+  const auto deploy_raw = machine.speech.last_raw();
+  std::cout << "medida curto-deploy " << deploy.ms << " ms texto " << deploy.field << std::endl;
+  std::cout << "medida curto-deploy bruto " << deploy_raw << std::endl;
+  const auto expected = std::string("Aviza o time que o deploy ficou para amanhã");
+  CHECK(delivered(deploy.picture));
+  CHECK(deploy.field == expected);
   CHECK(machine.clips.load().size() == 1);
-  CHECK(machine.clips.load()[0].text.value() == received);
-  CHECK(done.front.size() == 1);
-  CHECK(done.front[0].id == machine.clips.load()[0].id);
+  CHECK(machine.clips.load()[0].text.value() == expected);
+  CHECK(deploy.picture.front.size() == 1);
+  CHECK(deploy.picture.front[0].id == machine.clips.load()[0].id);
   CHECK(machine.pasteboard.string() == "antes");
+  CHECK(machine.speech.loads() == 1);
+  show_host(host, "empty");
+  const auto review = finish_take(kT0 + std::chrono::seconds(30));
+  const auto review_raw = machine.speech.last_raw();
+  std::cout << "medida curto-review " << review.ms << " ms texto " << review.field << std::endl;
+  std::cout << "medida curto-review bruto " << review_raw << std::endl;
+  std::cout << "medida cargas " << machine.speech.loads() << std::endl;
+  CHECK(machine.speech.loads() == 1);
   std::filesystem::remove_all(dir);
 }
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
   try {
+    const auto home = std::getenv("HOME") == nullptr ? std::filesystem::path() : std::filesystem::path(std::getenv("HOME"));
+    const auto models = argc > 1 ? std::filesystem::path(argv[1]) : fala::model_directory(home);
     check_left_option();
     check_password();
     check_no_field();
@@ -703,7 +761,7 @@ int main() {
     check_prazo_closed();
     check_copy_delete_and_cola();
     check_download();
-    check_corpus_take();
+    check_corpus_take(models);
   } catch (const std::exception& error) {
     std::cerr << "FAIL " << error.what() << "\n";
     return 1;

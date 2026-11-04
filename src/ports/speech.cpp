@@ -173,6 +173,8 @@ struct MtmdSpeech::Impl {
   std::condition_variable queue_cv;
   std::deque<Job> jobs;
   std::thread worker;
+  std::mutex raw_mu;
+  std::string raw;
 
   llama_model* model = nullptr;
   llama_context* context = nullptr;
@@ -414,8 +416,8 @@ struct MtmdSpeech::Impl {
     return current(job_epoch);
   }
 
-  Transcript generate(std::uint64_t job_epoch) {
-    std::string output;
+  Transcript generate(std::uint64_t job_epoch, std::string& output) {
+    output.clear();
     for (int step = 0; step < kPredict; ++step) {
       if (!current(job_epoch)) {
         return {};
@@ -489,14 +491,16 @@ struct MtmdSpeech::Impl {
         }
         return;
       }
-      Transcript transcript = generate(job.epoch);
+      std::string raw_text;
+      Transcript transcript = generate(job.epoch, raw_text);
+      {
+        std::lock_guard<std::mutex> lock(raw_mu);
+        raw = raw_text;
+      }
       if (!current(job.epoch)) {
         return;
       }
-      if (transcript.kind == TranscriptKind::words || transcript.kind == TranscriptKind::nothing ||
-          transcript.kind == TranscriptKind::marks_only || transcript.kind == TranscriptKind::failed) {
-        deliver(job, std::move(transcript));
-      }
+      deliver(job, std::move(transcript));
     } catch (const std::exception& error) {
       log_line(std::string("Fala! fala: ") + error.what());
       if (current(job.epoch)) {
@@ -610,5 +614,10 @@ void MtmdSpeech::transcribe(Audio audio, Cancel cancel, std::function<void(TakeI
 int MtmdSpeech::loads() const { return impl_->loads.load(); }
 
 double MtmdSpeech::load_seconds() const { return impl_->load_seconds.load(); }
+
+std::string MtmdSpeech::last_raw() const {
+  std::lock_guard<std::mutex> lock(impl_->raw_mu);
+  return impl_->raw;
+}
 
 }  // namespace fala

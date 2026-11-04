@@ -56,3 +56,4 @@ ts	phase	decision	why	evidence	result
 2026-11-03T23:40:00Z	prd	Com modelo e permissões faltando a primeira tela mostra as permissões	O download pode ser pedido ao lado	docs/prd.md	aceito
 2026-11-03T23:40:00Z	prd	O modelo carrega na abertura e fica enquanto o Fala! está aberto	O dono fechou a residência. A implementação espera a tarefa seguinte	docs/prd.md	decisão registrada, corpo na tarefa seguinte
 2026-11-03T23:40:00Z	prd	Aos 30 segundos a tomada encerra e segue para Escrevendo	Fala maior que o teto não é juntada. O caminho já era esse	docs/prd.md	fechado
+2026-11-04T00:50:00Z	adr	A porta Speech roda no processo do Fala! com o modelo carregado uma vez	Cada tomada não pode subir um processo e recarregar o modelo. A carga fria da prova era o tempo do produto	docs/adr/0001-gemma-no-aparelho.md, docs/arquitetura.md	aceito em 3/11/2026

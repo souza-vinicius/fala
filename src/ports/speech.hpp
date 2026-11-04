@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <string>
 
 namespace fala {
 
@@ -17,6 +18,7 @@ class MtmdSpeech : public Speech {
   void abandon(Cancel cancel) override;
   int loads() const;
   double load_seconds() const;
+  std::string last_raw() const;
 
  private:
   struct Impl;

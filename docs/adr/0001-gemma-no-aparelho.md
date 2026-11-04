@@ -15,8 +15,8 @@ O Fala! transforma fala em texto com um modelo Gemma 4 que aceita áudio, rodand
 - Aos 30 segundos a tomada precisa acabar. Juntar vários trechos num texto só ainda não tem medida.
 - Sem o modelo no disco, não há tomada. A pessoa baixa o arquivo uma vez. O Gemma 4 sai sob a [licença Apache 2.0](https://opensource.googleblog.com/2026/03/gemma-4-expanding-the-gemmaverse-with-apache-20.html). Uma [leitura independente da licença](https://vorplabs.com/models/gemma-license) diz que o repositório oficial não exige aceite de termos, então o download não deve pedir conta. O build confirma.
 - O arquivo nomeado está na Prova nativa: Gemma 4 E4B em GGUF Q4_0, mais o projetor multimodal BF16. O 12B não é esse arquivo.
-- O caminho nativo está provado nessa mesma seção: C++ e o `llama-mtmd-cli` com a biblioteca mtmd. O guia em Python não entrou. Os erros de português ficam anotados lá. O dono ainda julga se isso presta.
-- O modelo carrega quando o app abre e fica carregado enquanto o Fala! está aberto. O corpo dessa residência é a tarefa seguinte. A prova mediu um processo que carrega, devolve o texto e termina.
+- O caminho nativo está provado nessa mesma seção: C++ e a biblioteca mtmd do llama.cpp b12024, ligada no processo do Fala!, com o modelo residente. A prova original usou o `llama-mtmd-cli`. O guia em Python não entrou. Os erros de português ficam anotados lá. O dono ainda julga se isso presta.
+- O modelo carrega quando o app abre e fica carregado enquanto o Fala! está aberto.
 
 ## Prova nativa
 
@@ -36,6 +36,6 @@ No 12B o processo subiu e o residente máximo ficou em 8,7 GB. O texto não foi 
 
 No áudio em silêncio, o E4B pediu um segmento de áudio. A medida fica aqui. No app, áudio sem fala termina descartada, sem chamar o modelo.
 
-Cada execução da prova carrega o modelo, devolve o texto e termina. O modelo não ficou residente depois que o processo saiu. A primeira carga fria, no E2B, levou cerca de 25 s. Isso é medida. A política fechada é carregar na abertura e manter enquanto o app está aberto. O corpo espera a tarefa seguinte.
+A prova de 31/10/2026 carregava o modelo em cada execução e terminava o processo. A primeira carga fria, no E2B, levou cerca de 25 s. Em 3/11/2026 o Fala! liga a biblioteca mtmd do llama.cpp b12024 no próprio processo. O modelo carrega na abertura e permanece. No mesmo Mac, o app aberto fora do repositório registrou a carga em 4,8 s e, na repetição, em 5,8 s, com o arquivo já no cache de página, em `~/Library/Application Support/Fala/modelo`. O RSS ficou entre 4,5 GB e 4,7 GB (4672992 KB e 4892576 KB). Com o modelo já carregado, duas tomadas do corpus correram no mesmo processo e a carga contou 1. A de deploy levou de 5,0 s a 5,6 s (5031 ms, 5516 ms e 5576 ms) do fim da fala até o texto no campo. O texto foi o da prova: Aviza o time que o deploy ficou para amanhã. A de review levou de 0,6 s a 1,3 s (1307 ms, 649 ms e 555 ms) até o cartão fechar. O texto bruto foi o da prova, Mandar a nota do pull request para o financeiro hoje, sem a marca de canal. A regra atual descartou a tomada e o campo ficou como estava.
 
 Não houve segundo modelo. Pontuação e os erros acima ficam anotados. O dono julga o português.

@@ -60,4 +60,4 @@ Qual arquivo Gemma 4, se ele fica carregado, e como um app nativo o roda, moram 
 
 ## Próximo passo
 
-A prova nativa, atrás de `Speech` e `Models`, com `gesture`, `commit` e `ranked` exercitados em portas falsas. A escrita no cursor está no corpo de `write_and_read_back`. As outras decisões do dono estão no PRD. A residência do modelo, carregar na abertura e ficar enquanto o app está aberto, espera o corpo em `Speech`.
+A prova nativa, atrás de `Speech` e `Models`, com `gesture`, `commit` e `ranked` exercitados em portas falsas. A escrita no cursor está no corpo de `write_and_read_back`. As outras decisões do dono estão no PRD. Desde 3/11/2026 a residência do modelo está no corpo de `Speech`: a biblioteca mtmd carrega uma vez no processo do Fala!.
