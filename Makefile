@@ -121,8 +121,8 @@ tests/visual_diff: tests/visual_diff.mm tests/visual_estados.h
 tests/take_fake: tests/take_fake.cpp $(SRC) src/fala/*.hpp src/surfaces/*.hpp
 	$(CXX) $(CXXFLAGS) -o $@ tests/take_fake.cpp $(SRC) -framework CoreServices
 
-tests/download_model: tests/download_model.mm tests/model_http.py src/ports/models.mm src/ports/models.hpp src/ports/log.mm
-	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/download_model.mm src/ports/models.mm src/ports/log.mm -framework Foundation
+tests/download_model: tests/download_model.mm tests/model_http.py src/ports/models.mm src/ports/models.hpp src/ports/log.mm src/fala/plain.cpp
+	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/download_model.mm src/ports/models.mm src/ports/log.mm src/fala/plain.cpp -framework Foundation
 
 tests/ports_fake: tests/ports_fake.cpp tests/focus.mm $(PORT_CXX) $(PORT_MM) src/fala/plain.cpp src/ports/*.hpp $(LLAMA_BUILD)/.stamp
 	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o $@ tests/ports_fake.cpp tests/focus.mm src/fala/plain.cpp $(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)
