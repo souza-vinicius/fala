@@ -101,6 +101,8 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 
 Atalho, notch, barra de menus e janela do Dock importam `Top`, `TrayWindow` ou `Gate`. Importar `State`, `Tray`, `Audio`, `Pasteboard`, `Field` ou `Speech` a partir dessas superfícies quebra o build. A raiz é o único código que nomeia `Deps`.
 
+O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. `card_view.mm` pinta o cartão e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta a barra quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. Nenhuma dessas vistas guarda fase.
+
 Ouvindo e Escrevendo são fases de um estado. Não são pacotes em sequência.
 
 ## Tipos
@@ -154,7 +156,8 @@ Picture = {
     chime:    bool,
     gate:     GateView,
     consumed: bool,
-    listen:   Set<Key>
+    listen:   Set<Key>,
+    tray_count: Int
 }
 
 Card =
@@ -195,7 +198,7 @@ FirstScreen = model | permissions | none
 
 `PlainText` não é vazio e não tem marca de controle. Só `Speech` constrói. O shell desenha e não fabrica.
 
-`front` é o prefixo da única lista ordenada. O shell não fatia. `listen` sai do atalho e, quando a tomada nasceu de uma tecla, dessa tecla. `chime` só na passagem para Ouvindo. `Card.writing` não tem duração.
+`front` é o prefixo da única lista ordenada. O shell não fatia. `tray_count` é o tamanho da bandeja antes desse prefixo. O rodapé dos recortes no cartão lê esse número. `listen` sai do atalho e, quando a tomada nasceu de uma tecla, dessa tecla. `chime` só na passagem para Ouvindo. `Card.writing` não tem duração.
 
 ### Estado privado
 
