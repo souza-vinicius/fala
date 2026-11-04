@@ -626,6 +626,8 @@ void check_copy_delete_and_cola() {
   CHECK(fala::window_copy(bench.surfaces.window(), id) == fala::CopyResult::replaced);
   CHECK(bench.board.string() == clip.text.value());
   fala::window_delete(bench.surfaces.window(), id, kT0 + std::chrono::milliseconds(5));
+  CHECK(bench.tray.load().size() == 1);
+  fala::window_commit_delete(bench.surfaces.window(), kT0 + std::chrono::milliseconds(6));
   CHECK(bench.tray.load().empty());
   std::filesystem::remove_all(dir);
 }
