@@ -17,7 +17,13 @@ A prova nativa nomeou a stack. A linguagem é C++. O binding é a biblioteca mtm
 
 Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os termos e as seções estão no lugar. O comando não prova que uma tomada funciona.
 
-## Código
+## Instalar pelo download
+
+Baixe o zip `Fala-0.1.0.zip`. Mova o `Fala.app` para a pasta Aplicativos e abra. Conceda o microfone, a acessibilidade e o monitoramento de entrada. Na primeira tela, clique em Baixar. Os dois arquivos do modelo somam cerca de 5,6 GB e não vêm dentro do zip. O Fala! só começa o download se o volume tem o que ainda falta, mais 10%.
+
+Se o Gatekeeper disser que o Fala! não pode ser aberto porque é de um desenvolvedor não identificado, o zip foi assinado sem notarização. Clique com o botão direito no Fala!, escolha Abrir e confirme Abrir. Um pacote notarizado não pede esse passo.
+
+## Instalar pelo código
 
 ```sh
 git submodule update --init

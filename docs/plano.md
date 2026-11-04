@@ -96,9 +96,13 @@ Depende da etapa 4. O modelo já está no disco. Os cenários são independentes
 
 ## Etapa 6. Instalação
 
-Depende da etapa 5.
+Depende da etapa 5. Feita nesta base.
 
 Instalação por download ou pelo código. Licença Apache 2.0 até o dono nomear outra. Sem telemetria, sem relatório de falha enviado, sem busca de atualização, sem pacote na Mac App Store.
+
+O download corre fora da thread principal, com andamento, retomada do parcial e conferência do arquivo. `make dist` gera o zip assinado em `build/dist`, sem o modelo. Sem perfil de notarização, o comando termina no zip e mostra como guardar a credencial. A conferência do build falha se uma API de rede aparecer fora da porta Models.
+
+Pronto quando `make test` passa, com o download local e a linha dos sockets, e `make dist` deixa o zip.
 
 ## Decisões fechadas
 

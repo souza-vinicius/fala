@@ -93,8 +93,8 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 | Os bytes depois de `stop`, até o modelo ou o descarte | `writing.buffer` | Ou `here(Audio)`, ou já `handed` ao `Speech`. Nunca os dois. |
 | Campo e leitura de volta | `Field` | Capturado no começo. A entrega usa essa captura. A cola captura de novo. |
 | Conteúdo da área de transferência | `Pasteboard` | `borrow` na entrega e na cola. `replace` na cópia da janela. Guardada não chama. |
-| Fala que entra, texto que sai, arquivo e residência | `Speech` | A tomada chama `transcribe`. A porta real carrega o modelo uma vez, no processo, quando o app abre. |
-| O arquivo do modelo e o download | `Models` | `Gate.pull` começa. Sem arquivo completo, não há tomada. |
+| Fala que entra, texto que sai, arquivo e residência | `Speech` | A tomada chama `transcribe`. A porta real carrega o modelo uma vez, no processo, na abertura ou assim que o download termina. |
+| O arquivo do modelo e o download | `Models` | `Gate.pull` começa fora da thread principal. Sem arquivo conferido, não há tomada. |
 | Fatos das permissões | `Permissions` | O domínio só lê `missing`. O shell pede pela porta quando a pessoa clica na linha. |
 | Os números | `Limits`, privado | Constantes de prazo, teto, cartão, contagem, teto da escuta e limiar de segura. O PRD é onde a pessoa lê. A conferência falha se divergirem. Não é porta. |
 | Despertar do relógio | `Clock` | Chama o mesmo `advance` de todo método público. |
@@ -285,11 +285,9 @@ Transcript =
   | marks_only
 
 fn Models.ready() -> bool
-    = not implemented
 fn Models.fetch() -> started | already | failed
-    = not implemented
 fn Models.progress() -> fetching(Fraction) | failed | ready
-    = not implemented
+fn Models.watch(changed: () -> ())
 
 fn Permissions.missing(source: Source, shortcut: Key) -> Set<Blocker>
     qualquer tecla do atalho usa o mesmo monitoramento de entrada
@@ -303,7 +301,7 @@ fn Clock.every(interval: Duration, fire: (Instant) -> ())
     = not implemented
 ```
 
-`Models.fetch` é o único método de porta que usa a rede. `Speech.transcribe` completa por `done`, uma vez. Não há segunda leitura do resultado.
+`Models.fetch` é o único método de porta que usa a rede, e só depois de Baixar ou Tentar de novo. A porta real vive em `src/ports/models.mm`. O download usa `NSURLSession` numa fila própria. A fração é os bytes recebidos dos dois arquivos sobre o total, e a view desenha o que o domínio entrega. O arquivo `.parcial` continua com um pedido `Range`. A revisão do repositório do modelo é um commit fixo. No fim de cada arquivo o SHA-256 tem de ser o dessa revisão. Se não bate, o parcial é apagado. Antes de abrir a rede, o volume precisa ter o que falta mais 10%. Encerrar cancela a transferência e guarda o parcial. Quando os dois arquivos ficam prontos, `Speech.preload` começa a carga e a primeira tela segue para o cartão ocioso. `Speech.transcribe` completa por `done`, uma vez. Não há segunda leitura do resultado.
 
 `Limits` não é porta. É o único leitor de prazo, teto, teto da escuta, do instante em que o tempo restante aparece, do limiar de segura, e de quantos recortes o cartão mostra. As constantes moram no cabeçalho. Os valores que a pessoa lê estão no PRD. Este arquivo não os repete.
 
