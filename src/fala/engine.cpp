@@ -267,6 +267,17 @@ FirstScreen Engine::first_screen() {
   return FirstScreen::none;
 }
 
+Picture Engine::recheck() {
+  Depth depth(depth_);
+  advance(now_);
+  refresh_gate();
+  auto pic = picture(false, AccentQuiet{});
+  if (draw_) {
+    draw_(pic);
+  }
+  return pic;
+}
+
 void Engine::refresh_gate() {
   if (!std::holds_alternative<GateBlocked>(gate_)) {
     return;

@@ -27,6 +27,7 @@ class Gate {
   virtual ~Gate() = default;
   virtual Picture pull() = 0;
   virtual FirstScreen first_screen() = 0;
+  virtual Picture recheck() = 0;
 };
 
 }  // namespace fala

@@ -17,6 +17,7 @@ class Engine : public Top, public TrayWindow, public Gate {
   TrayView set_shortcut(Key key, Instant now) override;
   Picture pull() override;
   FirstScreen first_screen() override;
+  Picture recheck() override;
 
  private:
   Picture picture(bool chime, Accent accent) const;

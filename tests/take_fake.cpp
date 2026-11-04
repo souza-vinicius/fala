@@ -182,7 +182,11 @@ class FakeClipStore : public fala::ClipStore {
 class FakeClock : public fala::Clock {
  public:
   int armed = 0;
-  void every(fala::Duration, std::function<void(fala::Instant)>) override { ++armed; }
+  std::function<void(fala::Instant)> fire;
+  void every(fala::Duration, std::function<void(fala::Instant)> callback) override {
+    ++armed;
+    fire = std::move(callback);
+  }
 };
 
 struct Harness {
@@ -785,11 +789,56 @@ void check_closed_paths(const fala::Limits& limits) {
   }
 }
 
+bool line_has(const fala::Picture& picture, const char* piece) {
+  for (const char* line : fala::paint_gate(picture.gate).lines) {
+    if (line != nullptr && std::string(line).find(piece) != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void check_permissions_recheck() {
+  Harness harness;
+  harness.permissions.blockers = {fala::Blocker::accessibility, fala::Blocker::input_monitoring};
+  CHECK(harness.gate().first_screen() == fala::FirstScreen::permissions);
+  CHECK(line_has(harness.painted, "acessibilidade"));
+  CHECK(line_has(harness.painted, "monitoramento"));
+  CHECK(!line_has(harness.painted, "microfone"));
+
+  harness.permissions.blockers = {fala::Blocker::input_monitoring};
+  CHECK(harness.clock.fire);
+  harness.clock.fire(kT0);
+  CHECK(line_has(harness.painted, "monitoramento"));
+  CHECK(!line_has(harness.painted, "acessibilidade"));
+  CHECK(std::holds_alternative<fala::GateBlocked>(harness.painted.gate));
+
+  harness.permissions.blockers = {};
+  const auto idle = harness.gate().recheck();
+  CHECK(std::holds_alternative<fala::GateClear>(idle.gate));
+  CHECK(std::holds_alternative<fala::CardIdle>(idle.card));
+  CHECK(fala::paint_gate(idle.gate).lines.empty());
+
+  harness.models.is_ready = false;
+  harness.permissions.blockers = {fala::Blocker::accessibility, fala::Blocker::input_monitoring};
+  CHECK(harness.gate().first_screen() == fala::FirstScreen::permissions);
+  harness.permissions.blockers = {};
+  const auto download = harness.gate().recheck();
+  const auto* blocked = std::get_if<fala::GateBlocked>(&download.gate);
+  CHECK(blocked != nullptr);
+  CHECK(blocked->missing.size() == 1);
+  CHECK(blocked->missing.count(fala::Blocker::model) == 1);
+  CHECK(std::string(fala::paint_gate(download.gate).control) == "Baixar");
+  CHECK(!line_has(download, "acessibilidade"));
+  CHECK(!line_has(download, "monitoramento"));
+}
+
 }  // namespace
 
 int main() {
   try {
     check_limits();
+    check_permissions_recheck();
     check_delivered();
     check_held();
     check_discarded();

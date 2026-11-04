@@ -101,7 +101,7 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 
 Atalho, notch, barra de menus e janela do Dock importam `Top`, `TrayWindow` ou `Gate`. Importar `State`, `Tray`, `Audio`, `Pasteboard`, `Field` ou `Speech` a partir dessas superfícies quebra o build. A raiz é o único código que nomeia `Deps`.
 
-O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. `card_view.mm` pinta o cartão e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta a barra quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. Nenhuma dessas vistas guarda fase.
+O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. Enquanto a janela ACESSO está aberta, o relógio confere as permissões. Voltar a ser o app ativo também confere. A Option direita é instalada quando a acessibilidade e o monitoramento de entrada chegam. `card_view.mm` pinta o cartão e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta a barra quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. Nenhuma dessas vistas guarda fase.
 
 Ouvindo e Escrevendo são fases de um estado. Não são pacotes em sequência.
 
@@ -135,6 +135,11 @@ fn TrayWindow.delete(id: ClipId, now: Instant) -> TrayView
 
 fn TrayWindow.set_shortcut(key: Key, now: Instant) -> TrayView
     = not implemented
+
+fn Gate.recheck() -> Picture
+    reavalia o gate bloqueado sem mudar a regra
+    a linha concedida some
+    nada faltando segue para o download ou para o cartão ocioso
 
 fn Gate.pull() -> Picture
     = not implemented

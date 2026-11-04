@@ -75,6 +75,33 @@ NSScreen* notchScreen() {
   return nil;
 }
 
+std::string permissionGap(const fala::Picture& picture) {
+  const auto* blocked = std::get_if<fala::GateBlocked>(&picture.gate);
+  std::string line;
+  auto add = [&](fala::Blocker blocker, const char* name) {
+    if (blocked == nullptr || blocked->missing.count(blocker) == 0) {
+      return;
+    }
+    if (!line.empty()) {
+      line += ", ";
+    }
+    line += name;
+  };
+  add(fala::Blocker::microphone, "microfone");
+  add(fala::Blocker::accessibility, "acessibilidade");
+  add(fala::Blocker::input_monitoring, "monitoramento de entrada");
+  return line;
+}
+
+bool shortcutReady(const fala::Picture& picture) {
+  const auto* blocked = std::get_if<fala::GateBlocked>(&picture.gate);
+  if (blocked == nullptr) {
+    return true;
+  }
+  return blocked->missing.count(fala::Blocker::accessibility) == 0 &&
+         blocked->missing.count(fala::Blocker::input_monitoring) == 0;
+}
+
 NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   const CGFloat r = std::min(radius, std::min(bounds.size.width, bounds.size.height) / 2);
   NSBezierPath* path = [NSBezierPath bezierPath];
@@ -163,6 +190,8 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   pid_t frontPid;
   CFMachPortRef tapPort;
   BOOL recovering;
+  BOOL permissionsSeen;
+  std::string permissionsListed;
 }
 
 - (fala::Top&)top {
@@ -184,6 +213,17 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   [self placeCard:[face fittedSize]];
   if (menus != nil) {
     [menus applyPicture:picture target:self];
+  }
+  const std::string faltam = permissionGap(picture);
+  if (!permissionsSeen || faltam != permissionsListed) {
+    if (permissionsSeen || !faltam.empty()) {
+      NSLog(@"Fala! permissões: faltam %s", faltam.c_str());
+    }
+    permissionsListed = faltam;
+    permissionsSeen = YES;
+  }
+  if (shortcutReady(picture) && tapPort == nullptr) {
+    [self installTap];
   }
   [gate setPicture:picture];
   if ([gate showsGate]) {
@@ -504,6 +544,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tapPort, 0);
   CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
   CGEventTapEnable(tapPort, true);
+  NSLog(@"Fala! Option direita pronta");
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
@@ -612,6 +653,10 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   auto deps = machine->deps();
   deps.clock = clock.get();
   surfaces = fala::open(deps, [self](const fala::Picture& picture) { [self showPicture:picture]; });
+  [NSNotificationCenter.defaultCenter addObserver:self
+                                         selector:@selector(becameActive:)
+                                             name:NSApplicationDidBecomeActiveNotification
+                                           object:NSApp];
   [self installTap];
   [self attempt:^fala::Picture { return [self top].cancel([self now]); }];
   try {
@@ -623,6 +668,14 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     [self logFault:"erro inesperado"];
     [self recoverCard];
   }
+}
+
+- (void)becameActive:(NSNotification*)notification {
+  (void)notification;
+  if (surfaces.impl == nullptr) {
+    return;
+  }
+  [self attempt:^fala::Picture { return surfaces.gate().recheck(); }];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)sender hasVisibleWindows:(BOOL)flag {
