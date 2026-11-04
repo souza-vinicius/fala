@@ -31,6 +31,12 @@ const divergenciaPermissoes = `
   const ajuda = document.querySelector('[data-perm="access"]')?.closest('.perm-row')?.querySelector('.perm-help');
   if (ajuda) ajuda.textContent = 'para colar e ler a Option direita';
 `;
+// Bandeja. ADR 0004 e a linha 79 de docs/decisions.tsv: o seletor Toque/Segura
+// não escolhe o gesto. A barra mostra só Atalho e a tecla.
+const divergenciaBandeja = `
+  document.querySelectorAll('.tray-window .seg').forEach((no) => no.remove());
+`;
+
 const contagemDuas = `
   if (typeof permsCount !== 'undefined' && permsCount) {
     permsCount.textContent = permsCount.textContent.replace('de 3', 'de 2');
@@ -66,10 +72,10 @@ const estados = [
   { arquivo: 'descartada falha do modelo', seletor: '.notch', chamada: "applyScene(9, { variant: 'modelo' })" },
   { arquivo: 'recortes no cartão', seletor: '.notch', chamada: "applyScene(10, { variant: 'recortes' })" },
   { arquivo: 'recortes no cartão com Colado', seletor: '.notch', chamada: "applyScene(10, { variant: 'recortes' })", depois: "pasteSnippet('s1', 'snippets');" },
-  { arquivo: 'bandeja com recortes', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })" },
-  { arquivo: 'bandeja vazia', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", extra: 'state.snippets = [];' },
-  { arquivo: 'bandeja aviso copiado', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", depois: "showTrayToast('Recorte copiado.', false);" },
-  { arquivo: 'bandeja aviso apagado', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", depois: "showTrayToast('Recorte apagado.', true);" },
+  { arquivo: 'bandeja com recortes', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", extra: divergenciaBandeja },
+  { arquivo: 'bandeja vazia', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", extra: divergenciaBandeja + 'state.snippets = [];' },
+  { arquivo: 'bandeja aviso copiado', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", extra: divergenciaBandeja, depois: "showTrayToast('Recorte copiado.', false);" },
+  { arquivo: 'bandeja aviso apagado', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", extra: divergenciaBandeja, depois: "showTrayToast('Recorte apagado.', true);" },
   { arquivo: 'hud ouvindo', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'listening';", apos: 'paintListening(0);' },
   { arquivo: 'hud escrevendo', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'writing';" },
   { arquivo: 'hud entregue', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'delivered';" },

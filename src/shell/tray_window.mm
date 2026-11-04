@@ -237,12 +237,6 @@ struct RowHit {
   FalaStroke(FalaRound(NSInsetRect(shortcut_, 0.5, 0.5), 3.5),
              [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.14], 1);
   FalaDrawText(name, 83.3, barY + 17.5, keyFont, fala_ui::KeyInk(), 11, 0);
-  const NSRect seg = NSMakeRect(332.92, barY + 12, 107, 26);
-  FalaFill(FalaRound(seg, 6), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.09]);
-  const NSRect pressed = NSMakeRect(382.42, barY + 14, 53.5, 22);
-  FalaFill(FalaRound(pressed, 4), fala_ui::Keycap());
-  FalaDrawText(@"Toque", 343.92, barY + 16.5, FalaFont(10, 400, NO, NO), fala_ui::ChipInk(), 12, 0);
-  FalaDrawText(@"Segura", 393.42, barY + 16.5, FalaFont(10, 600, NO, NO), fala_ui::Hex(0x2B261F), 12, 0);
 }
 
 - (void)mouseDown:(NSEvent*)event {
