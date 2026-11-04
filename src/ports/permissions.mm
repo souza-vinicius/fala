@@ -57,7 +57,7 @@ void request_accessibility() {
 }
 
 void request_input_monitoring() {
-  if (IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted) {
+  if (!IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)) {
     open_pane(@"Privacy_ListenEvent");
   }
 }
