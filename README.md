@@ -30,3 +30,5 @@ open Fala.app
 `git submodule update --init` traz o llama.cpp fixado na prova. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` liga os dois arquivos E4B de `proof/models` em `~/Library/Application Support/Fala/modelo`, sem copiar os gigabytes. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
 
 Se o Fala! aparece ligado na lista de Acessibilidade ou de Monitoramento de entrada e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
+
+O log do app sai no subsistema `com.fala.Fala`. Para ver ao vivo: `log stream --predicate 'subsystem == "com.fala.Fala"'`.

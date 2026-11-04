@@ -7,8 +7,6 @@
 #include "mtmd.h"
 #include "sampling.h"
 
-#include <os/log.h>
-
 #include <dispatch/dispatch.h>
 
 #include <algorithm>
@@ -116,7 +114,6 @@ std::string strip_controls(const std::string& text, bool* saw_mark) {
 
 void log_line(const std::string& line) {
   std::fprintf(stderr, "%s\n", line.c_str());
-  os_log(OS_LOG_DEFAULT, "%{public}s", line.c_str());
   fala_log_line(line.c_str());
 }
 
