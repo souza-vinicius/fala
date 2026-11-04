@@ -63,18 +63,12 @@ bool time_footer(const std::string& line) {
   return line.find(" real") != std::string::npos;
 }
 
-std::string speech_after(const std::string& output) {
-  const std::string mark = "<channel|>";
-  const auto pos = output.rfind(mark);
-  if (pos == std::string::npos) {
-    return {};
-  }
-  std::string rest = output.substr(pos + mark.size());
+std::string without_footer(const std::string& text) {
   std::string kept;
   std::size_t start = 0;
-  while (start <= rest.size()) {
-    const auto end = rest.find('\n', start);
-    const auto line = rest.substr(start, end == std::string::npos ? std::string::npos : end - start);
+  while (start <= text.size()) {
+    const auto end = text.find('\n', start);
+    const auto line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
     if (time_footer(line)) {
       break;
     }
@@ -87,7 +81,36 @@ std::string speech_after(const std::string& output) {
     }
     start = end + 1;
   }
-  return trimmed(kept);
+  return kept;
+}
+
+std::string speech_body(const std::string& output) {
+  const std::string mark = "<channel|>";
+  const auto pos = output.rfind(mark);
+  if (pos == std::string::npos) {
+    return without_footer(output);
+  }
+  return without_footer(output.substr(pos + mark.size()));
+}
+
+std::string strip_controls(const std::string& text, bool* saw_mark) {
+  std::string kept;
+  for (std::size_t index = 0; index < text.size();) {
+    if (text[index] == '<') {
+      const auto end = text.find('>', index + 1);
+      const auto newline = text.find('\n', index + 1);
+      if (end != std::string::npos && (newline == std::string::npos || end < newline)) {
+        if (saw_mark != nullptr) {
+          *saw_mark = true;
+        }
+        index = end + 1;
+        continue;
+      }
+    }
+    kept.push_back(text[index]);
+    ++index;
+  }
+  return kept;
 }
 
 void log_line(const std::string& line) {
@@ -546,13 +569,10 @@ struct MtmdSpeech::Impl {
 
 Transcript transcript_of_output(const std::string& output) {
   Transcript transcript;
-  if (output.find("<channel|>") == std::string::npos) {
-    transcript.kind = TranscriptKind::failed;
-    return transcript;
-  }
-  const auto speech = speech_after(output);
+  bool saw_mark = false;
+  const auto speech = trimmed(strip_controls(speech_body(output), &saw_mark));
   if (speech.empty()) {
-    transcript.kind = TranscriptKind::nothing;
+    transcript.kind = saw_mark ? TranscriptKind::marks_only : TranscriptKind::nothing;
     return transcript;
   }
   auto plain = accept_plain(speech);

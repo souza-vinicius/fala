@@ -220,12 +220,19 @@ void check_pasteboard_and_field() {
 }
 
 void check_speech() {
+  const auto with_mark = fala::transcript_of_output(
+      "pensamento<channel|>Aviza o time que o deploy ficou para amanhã");
+  CHECK(with_mark.kind == fala::TranscriptKind::words);
+  CHECK(with_mark.words->value() == "Aviza o time que o deploy ficou para amanhã");
+  const auto clean = fala::transcript_of_output("Mandar a nota do pull request para o financeiro hoje.");
+  CHECK(clean.kind == fala::TranscriptKind::words);
+  CHECK(clean.words->value() == "Mandar a nota do pull request para o financeiro hoje.");
   const auto marks = fala::transcript_of_output("<channel|><turn|>");
   CHECK(marks.kind == fala::TranscriptKind::marks_only);
-  const auto empty = fala::transcript_of_output("<channel|>\n\n");
+  const auto empty = fala::transcript_of_output("");
   CHECK(empty.kind == fala::TranscriptKind::nothing);
-  const auto missing = fala::transcript_of_output("sem canal");
-  CHECK(missing.kind == fala::TranscriptKind::failed);
+  const auto blank_after = fala::transcript_of_output("<channel|>\n\n");
+  CHECK(blank_after.kind == fala::TranscriptKind::nothing);
 
   std::ifstream deploy("proof/saida-e4b/curto-deploy.log");
   std::ifstream teto("proof/saida-e4b/teto.log");
