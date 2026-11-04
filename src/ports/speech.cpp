@@ -225,6 +225,16 @@ void clear_exit_target(void* self) {
   }
 }
 
+std::atomic<void*>& exit_impl_slot() {
+  static std::atomic<void*> slot{nullptr};
+  return slot;
+}
+
+void clear_exit_impl(void* self) {
+  void* expected = self;
+  exit_impl_slot().compare_exchange_strong(expected, nullptr);
+}
+
 }  // namespace
 
 struct MtmdSpeech::Impl {
@@ -285,12 +295,14 @@ struct MtmdSpeech::Impl {
 
   explicit Impl(std::filesystem::path weights_in, std::filesystem::path projector_in)
       : weights(std::move(weights_in)), projector(std::move(projector_in)) {
+    (void)exit_impl_slot();
     set_exit_target(&Impl::release_self, this);
     prepare_backend();
   }
 
   void shutdown() {
     clear_exit_target(this);
+    clear_exit_impl(this);
     if (shut.exchange(true)) {
       return;
     }
@@ -302,6 +314,8 @@ struct MtmdSpeech::Impl {
     if (worker.joinable()) {
       worker.join();
     }
+    // A carga publica o ponteiro no fim e pode ter passado do clear acima.
+    clear_exit_impl(this);
     release_model();
     if (backend_ready.exchange(false)) {
       llama_backend_free();
@@ -426,16 +440,17 @@ struct MtmdSpeech::Impl {
     load_seconds.store(seconds);
     loads.store(1);
     // Construído por último: o destrutor corre antes dos estáticos do ggml e ainda acha o contexto vivo.
+    // O shutdown zera o ponteiro. Quem destrói a Machine antes do exit não deixa o estático chamar um Impl morto.
     struct ExitRelease {
-      Impl* impl = nullptr;
       ~ExitRelease() {
+        auto* impl = static_cast<Impl*>(exit_impl_slot().exchange(nullptr));
         if (impl != nullptr) {
           impl->shutdown();
         }
       }
     };
     static ExitRelease release;
-    release.impl = this;
+    exit_impl_slot().store(this);
     char line[1024];
     std::snprintf(line, sizeof line, "Fala! modelo carregado em %s em %.1f s", weights.c_str(), seconds);
     log_line(line);
