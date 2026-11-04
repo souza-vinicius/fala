@@ -16,6 +16,7 @@
 #include <mutex>
 #include <filesystem>
 #include <fstream>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -908,6 +909,38 @@ void check_compare(const std::filesystem::path& models) {
   std::filesystem::remove_all(dir);
 }
 
+void check_internet_sockets() {
+  const std::string command = "lsof -nP -i -a -p " + std::to_string(getpid());
+  FILE* pipe = popen(command.c_str(), "r");
+  if (pipe == nullptr) {
+    throw std::runtime_error("lsof");
+  }
+  std::string output;
+  char buffer[512];
+  while (std::fgets(buffer, sizeof buffer, pipe) != nullptr) {
+    output += buffer;
+  }
+  pclose(pipe);
+  std::string open;
+  std::size_t start = 0;
+  while (start < output.size()) {
+    const auto end = output.find('\n', start);
+    const auto stop = end == std::string::npos ? output.size() : end;
+    const auto line = output.substr(start, stop - start);
+    start = stop + (end == std::string::npos ? 0 : 1);
+    if (line.empty() || line.rfind("COMMAND", 0) == 0) {
+      continue;
+    }
+    open += line;
+    open.push_back('\n');
+  }
+  if (!open.empty()) {
+    std::cout << open;
+    throw std::runtime_error("socket de internet aberto");
+  }
+  std::cout << "sockets de internet: nenhum\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -933,6 +966,7 @@ int main(int argc, char** argv) {
     check_copy_delete_and_cola();
     check_download();
     check_corpus_take(models);
+    check_internet_sockets();
   } catch (const std::exception& error) {
     std::cerr << "FAIL " << error.what() << "\n";
     return 1;

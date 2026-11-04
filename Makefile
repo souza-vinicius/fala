@@ -90,6 +90,7 @@ test: tests/take_fake tests/ports_fake tests/download_model tests/field_host tes
 	./tests/take_machine
 	./tests/exit_model
 	./tests/exit_model durante-a-carga
+	scripts/check-network.sh
 	python3 scripts/check-surfaces.py
 	$(run-visual)
 
