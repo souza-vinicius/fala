@@ -15,6 +15,11 @@ NSArray<NSString*>* FalaWrap(NSString* text, NSFont* font, CGFloat width, CGFloa
 NSArray<NSString*>* FalaBalance(NSString* text, NSFont* font, CGFloat width, CGFloat tracking);
 void FalaPrepare(CGContextRef context);
 
+// O teste visual liga o registro. Fora dele, desenhar não grava nada.
+void FalaTextLogBegin(void);
+NSString* FalaTextLogJSON(void);
+void FalaTextLogEnd(void);
+
 NSBezierPath* FalaBottomRound(NSRect rect, CGFloat radius);
 NSBezierPath* FalaRound(NSRect rect, CGFloat radius);
 void FalaFill(NSBezierPath* path, NSColor* color);

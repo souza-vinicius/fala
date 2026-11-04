@@ -4,6 +4,8 @@
 #include "fala/ports.hpp"
 #include "fala/types.hpp"
 #include "shell/card_view.h"
+#include "shell/draw.h"
+#include "shell/menu_bar.h"
 #include "shell/tray_window.h"
 #include "tests/visual_estados.h"
 
@@ -82,18 +84,17 @@ fala::Picture cardPicture(const std::string& nome) {
     picture.gate = fala::GateFetching{0.62};
     return picture;
   }
-  if (nome == "download falhou") {
+  if (nome == "download falhou" || nome == "download pronto") {
     picture.gate = fala::GateFetchFailed{};
     return picture;
   }
-  if (nome == "permissões") {
+  if (nome == "permissões" || nome == "permissões com 2 de 3") {
     picture.gate = fala::GateBlocked{
         {fala::Blocker::microphone, fala::Blocker::accessibility, fala::Blocker::input_monitoring}};
     return picture;
   }
-  if (nome == "permissões e download") {
-    picture.gate = fala::GateBlocked{{fala::Blocker::input_monitoring, fala::Blocker::model}};
-    return picture;
+  if (nome == "recortes no cartão com Colado") {
+    return cardPicture("recortes no cartão");
   }
   std::fprintf(stderr, "estado sem cartão: %s\n", nome.c_str());
   std::exit(1);
@@ -115,11 +116,25 @@ fala::TrayView trayFor(const std::string& nome) {
 }
 
 bool gateState(const std::string& nome) {
-  return nome == "download em curso" || nome == "download falhou" || nome == "permissões" ||
-         nome == "permissões e download";
+  return nome == "download em curso" || nome == "download falhou" || nome == "download pronto" || nome == "permissões" ||
+         nome == "permissões com 2 de 3";
 }
 
-bool trayState(const std::string& nome) { return nome == "bandeja com recortes" || nome == "bandeja vazia"; }
+bool trayState(const std::string& nome) {
+  return nome == "bandeja com recortes" || nome == "bandeja vazia" || nome == "bandeja aviso copiado" ||
+         nome == "bandeja aviso apagado";
+}
+
+bool hudState(const std::string& nome) { return nome.rfind("hud ", 0) == 0; }
+
+std::string cardDoHud(const std::string& nome) {
+  if (nome == "hud ouvindo") return "ouvindo";
+  if (nome == "hud escrevendo") return "escrevendo";
+  if (nome == "hud entregue") return "entregue";
+  if (nome == "hud guardada") return "guardada";
+  if (nome == "hud descartada falha do modelo") return "descartada falha do modelo";
+  return "senha";
+}
 
 BOOL saveView(NSView* view, NSSize size, NSString* path) {
   view.frame = NSMakeRect(0, 0, size.width, size.height);
@@ -148,6 +163,7 @@ BOOL saveView(NSView* view, NSSize size, NSString* path) {
     rep.size = size;
     rep = [rep bitmapImageRepByRetaggingWithColorSpace:[NSColorSpace sRGBColorSpace]];
   }
+  FalaTextLogBegin();
   [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
   NSData* data = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
   return data != nil && [data writeToFile:path atomically:YES];
@@ -165,13 +181,17 @@ int main() {
     for (int index = 0; index < kEstadoCount; ++index) {
       nomes.emplace_back(kEstados[index]);
     }
-    nomes.emplace_back("permissões e download");
     for (const std::string& nome : nomes) {
       NSView* view = nil;
       NSSize size = NSZeroSize;
-      if (trayState(nome)) {
+      if (nome == "bandeja vazia") {
         FalaTrayView* tray = [[FalaTrayView alloc] initWithFrame:NSZeroRect];
         [tray setTray:trayFor(nome)];
+        size = [tray fittedSize];
+        view = tray;
+      } else if (trayState(nome)) {
+        FalaTrayView* tray = [[FalaTrayView alloc] initWithFrame:NSZeroRect];
+        [tray setTray:trayFor("bandeja com recortes")];
         size = [tray fittedSize];
         view = tray;
       } else if (gateState(nome)) {
@@ -179,6 +199,24 @@ int main() {
         [gate setPicture:cardPicture(nome)];
         size = [gate fittedSize];
         view = gate;
+      } else if (hudState(nome)) {
+        FalaHudView* hud = [[FalaHudView alloc] initWithFrame:NSZeroRect];
+        [hud setPicture:cardPicture(cardDoHud(nome))];
+        size = [hud fittedSize];
+        view = hud;
+      } else if (nome == "menu da barra") {
+        FalaMenuPanelView* menu = [[FalaMenuPanelView alloc] initWithFrame:NSZeroRect];
+        [menu setPicture:cardPicture("ocioso")];
+        size = [menu fittedSize];
+        view = menu;
+      } else if (nome == "item da barra") {
+        FalaStatusMarkView* item = [[FalaStatusMarkView alloc] initWithFrame:NSZeroRect];
+        size = [item fittedSize];
+        view = item;
+      } else if (nome == "ícone do Dock") {
+        FalaDockIconView* icon = [[FalaDockIconView alloc] initWithFrame:NSZeroRect];
+        size = [icon fittedSize];
+        view = icon;
       } else {
         FalaCardView* card = [[FalaCardView alloc] initWithFrame:NSZeroRect];
         card.animates = NO;
@@ -192,8 +230,16 @@ int main() {
       }
       NSString* file = [[NSString stringWithUTF8String:nome.c_str()] stringByAppendingPathExtension:@"png"];
       NSString* path = [dir stringByAppendingPathComponent:file];
-      if (!saveView(view, size, path)) {
+      const BOOL gravou = saveView(view, size, path);
+      NSString* json = FalaTextLogJSON();
+      FalaTextLogEnd();
+      if (!gravou) {
         std::fprintf(stderr, "não gravei %s\n", nome.c_str());
+        return 1;
+      }
+      NSString* jsonPath = [[path stringByDeletingPathExtension] stringByAppendingPathExtension:@"json"];
+      if (![json writeToFile:jsonPath atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
+        std::fprintf(stderr, "não gravei o inventário de %s\n", nome.c_str());
         return 1;
       }
     }

@@ -670,3 +670,37 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 @end
+
+@implementation FalaHudView {
+  fala::Picture picture_;
+  BOOL ready_;
+}
+
+- (BOOL)isFlipped {
+  return YES;
+}
+
+- (void)setPicture:(const fala::Picture&)picture {
+  picture_ = picture;
+  ready_ = YES;
+  [self setNeedsDisplay:YES];
+}
+
+- (NSSize)fittedSize {
+  return NSMakeSize(238, 80);
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+  (void)dirtyRect;
+  FalaPrepare(NSGraphicsContext.currentContext.CGContext);
+  FalaFill(FalaRound(self.bounds, 14), fala_ui::Notch());
+  if (!ready_) {
+    return;
+  }
+  const auto paint = fala::paint_card(picture_);
+  if (paint.line != nullptr && paint.line[0] != '\0') {
+    FalaDrawText(utf(paint.line), 13, 11, FalaFont(12, 600, NO, NO), fala_ui::TitleInk(), 16, 0);
+  }
+}
+
+@end

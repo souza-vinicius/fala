@@ -5,6 +5,139 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct TextoDesenhado {
+  std::string texto;
+  double x = 0;
+  double y = 0;
+  double largura = 0;
+  double altura = 0;
+  double tamanho = 0;
+  int peso = 400;
+  int vermelho = 0;
+  int verde = 0;
+  int azul = 0;
+  int alfa = 255;
+};
+
+bool registroLigado = false;
+std::vector<TextoDesenhado> registro;
+
+int canal8(CGFloat valor) {
+  return std::clamp(static_cast<int>(std::lround(valor * 255.0)), 0, 255);
+}
+
+int pesoDaFonte(NSFont* font) {
+  NSFontDescriptor* descriptor = font.fontDescriptor;
+  NSDictionary* variacao = [descriptor objectForKey:NSFontVariationAttribute];
+  NSNumber* peso = variacao[@(0x77676874)];
+  if (peso != nil) {
+    return static_cast<int>(std::lround(peso.doubleValue));
+  }
+  return 400;
+}
+
+std::string jsonString(const std::string& texto) {
+  std::string saida;
+  saida.reserve(texto.size() + 2);
+  saida.push_back('"');
+  for (unsigned char byte : texto) {
+    if (byte == '"' || byte == '\\') {
+      saida.push_back('\\');
+      saida.push_back(static_cast<char>(byte));
+    } else if (byte < 0x20) {
+      saida.push_back(' ');
+    } else {
+      saida.push_back(static_cast<char>(byte));
+    }
+  }
+  saida.push_back('"');
+  return saida;
+}
+
+void anotarTexto(NSString* text, CGFloat x, CGFloat boxY, NSFont* font, NSColor* color, CGFloat lineHeight,
+                 CGFloat tracking) {
+  if (!registroLigado || text.length == 0 || font == nil) {
+    return;
+  }
+  NSColor* srgb = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]] ?: color;
+  TextoDesenhado item;
+  item.texto = text.UTF8String ?: "";
+  item.x = x;
+  item.y = boxY;
+  item.largura = FalaMeasure(text, font, tracking).width;
+  item.altura = lineHeight > 0 ? lineHeight : font.pointSize;
+  item.tamanho = font.pointSize;
+  item.peso = pesoDaFonte(font);
+  item.vermelho = canal8(srgb.redComponent);
+  item.verde = canal8(srgb.greenComponent);
+  item.azul = canal8(srgb.blueComponent);
+  item.alfa = canal8(srgb.alphaComponent);
+  registro.push_back(std::move(item));
+}
+
+}  // namespace
+
+void FalaTextLogBegin(void) {
+  registroLigado = true;
+  registro.clear();
+}
+
+void FalaTextLogEnd(void) {
+  registroLigado = false;
+  registro.clear();
+}
+
+bool mesmoTexto(const TextoDesenhado& a, const TextoDesenhado& b) {
+  return a.texto == b.texto && a.x == b.x && a.y == b.y && a.largura == b.largura && a.altura == b.altura &&
+         a.tamanho == b.tamanho && a.peso == b.peso && a.vermelho == b.vermelho && a.verde == b.verde &&
+         a.azul == b.azul && a.alfa == b.alfa;
+}
+
+// O cacheDisplayInRect do AppKit chama drawRect duas vezes com o mesmo resultado.
+std::size_t textosUnicos() {
+  while (registro.size() % 2 == 0 && !registro.empty()) {
+    const std::size_t metade = registro.size() / 2;
+    bool repetido = true;
+    for (std::size_t indice = 0; indice < metade; ++indice) {
+      if (!mesmoTexto(registro[indice], registro[indice + metade])) {
+        repetido = false;
+        break;
+      }
+    }
+    if (!repetido) {
+      break;
+    }
+    registro.resize(metade);
+  }
+  return registro.size();
+}
+
+NSString* FalaTextLogJSON(void) {
+  const std::size_t total = textosUnicos();
+  std::string json = "{\"textos\":[";
+  for (std::size_t indice = 0; indice < total; ++indice) {
+    const TextoDesenhado& item = registro[indice];
+    if (indice != 0) {
+      json += ',';
+    }
+    char numeros[160];
+    std::snprintf(numeros, sizeof(numeros),
+                  ",\"x\":%.2f,\"y\":%.2f,\"largura\":%.2f,\"altura\":%.2f,\"tamanho\":%.2f,\"peso\":%d,"
+                  "\"cor\":[%d,%d,%d,%d]}",
+                  item.x, item.y, item.largura, item.altura, item.tamanho, item.peso, item.vermelho, item.verde,
+                  item.azul, item.alfa);
+    json += "{\"texto\":";
+    json += jsonString(item.texto);
+    json += numeros;
+  }
+  json += "]}";
+  return [NSString stringWithUTF8String:json.c_str()] ?: @"{\"textos\":[]}";
+}
 
 NSFont* FalaFont(CGFloat size, CGFloat cssWeight, BOOL serif, BOOL tabular) {
   // O peso do CSS é o eixo wght. systemFontOfSize:weight: cai num peso nomeado (650 vira Bold).
@@ -81,6 +214,7 @@ void FalaDrawText(NSString* text, CGFloat x, CGFloat boxY, NSFont* font, NSColor
     return;
   }
   const CGFloat y = FalaTextY(font, boxY, lineHeight);
+  anotarTexto(text, x, boxY, font, color, lineHeight, tracking);
   [text drawAtPoint:NSMakePoint(x, y) withAttributes:textAttributes(font, color, tracking)];
 }
 

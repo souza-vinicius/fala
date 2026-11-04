@@ -23,3 +23,9 @@
 - (NSSize)fittedSize;
 - (BOOL)showsGate;
 @end
+
+@interface FalaHudView : NSView
+@property (nonatomic) BOOL animates;
+- (void)setPicture:(const fala::Picture&)picture;
+- (NSSize)fittedSize;
+@end

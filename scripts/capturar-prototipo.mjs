@@ -1,8 +1,9 @@
-// Captura o cartão e a bandeja do protótipo em 2×.
+// Captura o protótipo intacto em 2× e o inventário de texto de cada estado.
 // Node 24, sem pacotes: WebSocket global e o Chrome em modo headless.
 
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,27 +11,53 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..');
 const padrao = '/Users/vinicius/Library/Application Support/Open Design/namespaces/release-stable/data/projects/fala-qoder-deepseek/index.html';
 const html = resolve(process.argv[2] || padrao);
-const saida = resolve(repo, 'tests/visual/prototipo');
+const saida = resolve(repo, 'build/visual/prototipo');
 const chromeBin = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const porta = 51987;
+const shaEsperado = '12b424cd5cf0ef7b4e16b98a92e64a51ae54a6ddcd6ae65f46e8abeddd652398';
+
+const baseEstado = `
+if (!window.__falaSnippets) {
+  window.__falaSnippets = state.snippets.map((item) => Object.assign({}, item));
+}
+state.snippets = window.__falaSnippets.map((item) => Object.assign({}, item));
+state.perms = { mic: false, access: false, input: false };
+state.variants[9] = 'esc';
+state.mode = '⌥ direita';
+pastedId = null;
+`;
 
 const estados = [
-  { arquivo: 'ocioso', cena: 10, variante: 'bandeja', seletor: '.notch', copia: 'ocioso' },
-  { arquivo: 'download em curso', cena: 1, variante: 'curso', seletor: '#dlWindow', copia: 'download-curso' },
-  { arquivo: 'download falhou', cena: 1, variante: 'falha', seletor: '#dlWindow', copia: 'download-falha' },
-  { arquivo: 'permissões', cena: 3, variante: null, seletor: '#permsWindow', copia: 'permissoes' },
-  { arquivo: 'senha', cena: 4, variante: null, seletor: '.notch', copia: 'senha' },
-  { arquivo: 'ouvindo', cena: 5, variante: null, seletor: '.notch', copia: 'ouvindo' },
-  { arquivo: 'ouvindo com o tempo que falta', cena: 5, variante: null, seletor: '.notch', copia: 'ouvindo-falta' },
-  { arquivo: 'escrevendo', cena: 6, variante: null, seletor: '.notch', copia: 'escrevendo' },
-  { arquivo: 'entregue', cena: 7, variante: null, seletor: '.notch', copia: 'entregue' },
-  { arquivo: 'guardada', cena: 8, variante: null, seletor: '.notch', copia: 'guardada' },
-  { arquivo: 'descartada esc', cena: 9, variante: 'esc', seletor: '.notch', copia: 'descartada-esc' },
-  { arquivo: 'descartada áudio vazio', cena: 9, variante: 'audio', seletor: '.notch', copia: 'descartada-audio' },
-  { arquivo: 'descartada falha do modelo', cena: 9, variante: 'modelo', seletor: '.notch', copia: 'descartada-modelo' },
-  { arquivo: 'recortes no cartão', cena: 10, variante: 'recortes', seletor: '.notch', copia: 'recortes' },
-  { arquivo: 'bandeja com recortes', cena: 10, variante: 'bandeja', seletor: '.tray-window', copia: 'bandeja' },
-  { arquivo: 'bandeja vazia', cena: 10, variante: 'bandeja', seletor: '.tray-window', copia: 'bandeja-vazia' },
+  { arquivo: 'ocioso', seletor: '.notch', chamada: "applyScene(10, { variant: 'bandeja' })" },
+  { arquivo: 'download em curso', seletor: '#dlWindow', chamada: "applyScene(1, { variant: 'curso' })", depois: 'stopDownloadLoop(); paintDownloadProgress(62);' },
+  { arquivo: 'download falhou', seletor: '#dlWindow', chamada: "applyScene(1, { variant: 'falha' })" },
+  { arquivo: 'download pronto', seletor: '#dlWindow', chamada: 'applyScene(2)' },
+  { arquivo: 'permissões', seletor: '#permsWindow', chamada: 'applyScene(3)' },
+  { arquivo: 'permissões com 2 de 3', seletor: '#permsWindow', chamada: 'applyScene(3)', extra: 'state.perms = { mic: true, access: true, input: false };' },
+  { arquivo: 'senha', seletor: '.notch', chamada: 'applyScene(4)' },
+  { arquivo: 'ouvindo', seletor: '.notch', chamada: 'applyScene(5)', depois: 'cancelFlow(); paintListening(0);' },
+  { arquivo: 'ouvindo com o tempo que falta', seletor: '.notch', chamada: 'applyScene(5)', depois: 'cancelFlow(); paintListening(25);' },
+  { arquivo: 'escrevendo', seletor: '.notch', chamada: 'applyScene(6)', depois: 'cancelFlow();' },
+  { arquivo: 'entregue', seletor: '.notch', chamada: 'applyScene(7)' },
+  { arquivo: 'guardada', seletor: '.notch', chamada: 'applyScene(8)' },
+  { arquivo: 'descartada esc', seletor: '.notch', chamada: "applyScene(9, { variant: 'esc' })" },
+  { arquivo: 'descartada áudio vazio', seletor: '.notch', chamada: "applyScene(9, { variant: 'audio' })" },
+  { arquivo: 'descartada falha do modelo', seletor: '.notch', chamada: "applyScene(9, { variant: 'modelo' })" },
+  { arquivo: 'recortes no cartão', seletor: '.notch', chamada: "applyScene(10, { variant: 'recortes' })" },
+  { arquivo: 'recortes no cartão com Colado', seletor: '.notch', chamada: "applyScene(10, { variant: 'recortes' })", depois: "pasteSnippet('s1', 'snippets');" },
+  { arquivo: 'bandeja com recortes', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })" },
+  { arquivo: 'bandeja vazia', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", extra: 'state.snippets = [];' },
+  { arquivo: 'bandeja aviso copiado', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", depois: "showTrayToast('Recorte copiado.', false);" },
+  { arquivo: 'bandeja aviso apagado', seletor: '.tray-window', chamada: "applyScene(10, { variant: 'bandeja' })", depois: "showTrayToast('Recorte apagado.', true);" },
+  { arquivo: 'hud ouvindo', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'listening';", apos: 'paintListening(0);' },
+  { arquivo: 'hud escrevendo', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'writing';" },
+  { arquivo: 'hud entregue', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'delivered';" },
+  { arquivo: 'hud guardada', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'saved';" },
+  { arquivo: 'hud descartada falha do modelo', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.variants[9] = 'modelo'; state.phase = 'discarded';" },
+  { arquivo: 'hud campo de senha', seletor: '.hud', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });', hud: "state.noNotch = true; state.menuOpen = false; state.phase = 'blocked';" },
+  { arquivo: 'menu da barra', seletor: '.menu-pop', chamada: 'applyScene(11)' },
+  { arquivo: 'item da barra', seletor: '#falaMenuItem', chamada: 'applyScene(11)', depois: 'closeMenu({ restoreFocus: false, silent: true });' },
+  { arquivo: 'ícone do Dock', seletor: '.tile-fala', chamada: "applyScene(10, { variant: 'bandeja' })" },
 ];
 
 function esperar(ms) {
@@ -154,151 +181,33 @@ const preparo = `
     :focus, :focus-visible { outline: none !important; box-shadow: none !important; }
   \`;
   document.head.appendChild(estilo);
-  document.title = 'Fala!';
-  const palavra = document.querySelector('.mast-word');
-  if (palavra) palavra.textContent = 'Fala!';
-  document.querySelectorAll('.mast-line').forEach((no) => { no.textContent = 'uma tomada por vez.'; });
-  document.querySelectorAll('.mast-meta span').forEach((no) => {
-    no.textContent = no.textContent.replace(/protótipo clicável/g, 'neste Mac').replace(/ditado/gi, '');
-  });
-  document.querySelectorAll('.side-label, .side-foot').forEach((no) => {
-    no.innerHTML = no.innerHTML.replace(/iCloud/g, 'neste Mac');
-  });
   const stage = document.getElementById('stage');
   if (stage) stage.style.transform = 'none';
-  window.__falaCobertos = [];
+  window.__falaCopia = () => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nos = [];
+    while (walker.nextNode()) nos.push(walker.currentNode);
+    for (const no of nos) {
+      no.textContent = no.textContent.replace(/\\bFala(?!!)\\b/g, 'Fala!');
+    }
+    document.querySelectorAll('button').forEach((botao) => {
+      for (const filho of botao.childNodes) {
+        if (filho.nodeType === 3 && filho.textContent.trim() === 'Colar') filho.textContent = 'cola';
+      }
+    });
+  };
 })()
 `;
 
 function expressaoCena(estado) {
-  const variante = estado.variante ? `, { variant: '${estado.variante}' }` : '';
   return `
 (() => {
-  window.__falaCobertos = [];
   const stage = document.getElementById('stage');
   if (stage) stage.style.transform = 'none';
-  applyScene(${estado.cena}${variante});
-  if (typeof cancelFlow === 'function' && ${estado.cena} >= 5 && ${estado.cena} <= 6) cancelFlow();
-  if (typeof stopDownloadLoop === 'function') stopDownloadLoop();
-  if ('${estado.copia}' === 'ouvindo' && typeof paintListening === 'function') paintListening(0);
-  if ('${estado.copia}' === 'ouvindo-falta' && typeof paintListening === 'function') paintListening(25);
-  if ('${estado.copia}' === 'download-curso' && typeof paintDownloadProgress === 'function') paintDownloadProgress(62);
-  document.querySelectorAll('button').forEach((botao) => {
-    const texto = botao.textContent.trim();
-    if (texto === 'Colar' || texto === 'Colado') botao.textContent = 'cola';
-  });
-  const troca = (id, texto) => {
-    const no = document.getElementById(id);
-    if (no && texto != null) no.textContent = texto;
-  };
-  const esconde = (seletor) => {
-    document.querySelectorAll(seletor).forEach((no) => { no.style.display = 'none'; });
-  };
-  const cobre = (seletor, cor) => {
-    document.querySelectorAll(seletor).forEach((no) => {
-      no.style.background = cor;
-      no.style.color = cor;
-      no.style.borderColor = cor;
-      no.style.boxShadow = 'none';
-      no.style.fill = cor;
-      no.style.stroke = cor;
-      no.querySelectorAll('*').forEach((filho) => {
-        filho.style.background = cor;
-        filho.style.color = cor;
-        filho.style.borderColor = cor;
-        filho.style.boxShadow = 'none';
-        filho.style.fill = cor;
-        filho.style.stroke = cor;
-      });
-      window.__falaCobertos.push(seletor + ' ' + cor);
-    });
-  };
-  const copia = '${estado.copia}';
-  if (copia === 'download-curso' || copia === 'download-falha') {
-    troca('dlTitle', copia === 'download-falha' ? 'O download falhou.' : 'O Fala! precisa do modelo neste Mac.');
-    esconde('#dlWindow .fw-kicker');
-    esconde('#dlSub');
-    esconde('#dlFine');
-    esconde('#dlNote');
-    const titulo = document.querySelector('#dlWindow .fw-title');
-    if (titulo) titulo.textContent = 'Fala!';
-    if (copia === 'download-curso') cobre('#dlEta', '#f7f1e5');
-    const acao = document.getElementById('dlAction');
-    if (acao && copia === 'download-falha') acao.textContent = 'Tentar de novo';
-  }
-  if (copia === 'permissoes') {
-    esconde('#permsWindow .fw-kicker');
-    esconde('#permsTitle');
-    esconde('#permsWindow .fw-sub');
-    const frases = [
-      'O microfone deixa o Fala! ouvir a tomada.',
-      'A acessibilidade deixa o Fala! escrever no campo ativo.',
-      'O monitoramento de entrada deixa o Fala! reconhecer a Option direita.',
-    ];
-    document.querySelectorAll('#permsWindow .perm-row').forEach((linha, indice) => {
-      const nome = linha.querySelector('.perm-name');
-      const ajuda = linha.querySelector('.perm-help');
-      if (nome) nome.textContent = frases[indice] || '';
-      if (ajuda) ajuda.style.display = 'none';
-    });
-    const barra = document.querySelector('#permsWindow .fw-title');
-    if (barra) barra.textContent = 'Fala!';
-    cobre('#permsWindow .switch', '#f7f1e5');
-    esconde('#permsWindow .perms-foot');
-  }
-  if (copia === 'senha') {
-    const titulo = document.querySelector('#notch .n-title');
-    if (titulo) titulo.textContent = 'O Fala! não dita ali.';
-    esconde('#notch .n-meta');
-    esconde('#notch .n-line');
-    esconde('#notch .n-sub');
-  }
-  if (copia === 'ouvindo') {
-    const meta = document.getElementById('notchMeta');
-    if (meta) meta.textContent = '';
-  }
-  if (copia === 'entregue') esconde('#notch .n-foot');
-  if (copia === 'guardada') {
-    const titulo = document.querySelector('#notch .n-title');
-    if (titulo) titulo.textContent = 'O texto não entrou no campo.';
-    esconde('#notch .n-meta');
-    document.querySelectorAll('#notch .n-btn').forEach((botao) => { botao.textContent = 'cola'; });
-  }
-  if (copia === 'descartada-esc' || copia === 'descartada-audio' || copia === 'descartada-modelo') {
-    const frase = copia === 'descartada-audio'
-      ? 'Não havia fala.'
-      : copia === 'descartada-modelo'
-        ? 'O modelo falhou.'
-        : 'A tomada foi descartada.';
-    const linha = document.querySelector('#notch .n-line');
-    if (linha) linha.textContent = frase;
-    esconde('#notch .n-meta');
-    esconde('#notch .n-foot');
-    esconde('#notch .n-sub');
-    if (copia === 'descartada-modelo') cobre('#notch [data-notch-retry]', '#050607');
-  }
-  if (copia === 'bandeja' || copia === 'bandeja-vazia') {
-    document.querySelectorAll('#trayWindow .fw-sub').forEach((no) => {
-      no.textContent = 'Recortes prontos para a cola.';
-    });
-    document.querySelectorAll('#trayWindow .keycap').forEach((no) => { no.textContent = 'Option direita'; });
-    const barra = document.querySelector('#trayWindow .fw-title');
-    if (barra) barra.textContent = 'Fala!';
-    cobre('#trayWindow .seg', '#efe7d8');
-    cobre('#trayUndo', '#26221b');
-    if (copia === 'bandeja-vazia') {
-      const lista = document.getElementById('trayList');
-      const vazio = document.getElementById('trayEmpty');
-      if (lista) lista.innerHTML = '';
-      if (vazio) vazio.hidden = false;
-      const contagem = document.getElementById('trayCount');
-      if (contagem) contagem.textContent = '0 de 30';
-    }
-  }
-  const alvo = document.querySelector('${estado.seletor}');
+  window.__falaCopia();
+  const alvo = document.querySelector(${JSON.stringify(estado.seletor)});
   if (!alvo) return { erro: 'sem alvo' };
   alvo.hidden = false;
-  alvo.style.display = '';
   let parque = document.getElementById('fala-parque');
   if (!parque) {
     parque = document.createElement('div');
@@ -313,50 +222,69 @@ function expressaoCena(estado) {
   alvo.style.position = 'absolute';
   alvo.style.left = '0px';
   alvo.style.top = '0px';
-  alvo.style.transform = 'none';
   alvo.style.margin = '0';
   alvo.style.opacity = '1';
   alvo.style.animation = 'none';
   alvo.style.transition = 'none';
-  alvo.style.visibility = 'visible';
   const caixa = alvo.getBoundingClientRect();
   return {
     x: caixa.x, y: caixa.y, largura: caixa.width, altura: caixa.height,
     offsetLargura: alvo.offsetWidth, offsetAltura: alvo.offsetHeight,
-    cobertos: window.__falaCobertos.slice(),
   };
 })()
 `;
 }
 
-function medidas(estado) {
+function expressaoInventario(estado) {
   return `
 (() => {
-  const raiz = document.querySelector('${estado.seletor}');
+  const raiz = document.querySelector(${JSON.stringify(estado.seletor)});
   if (!raiz) return [];
   const base = raiz.getBoundingClientRect();
-  const nos = [raiz, ...raiz.querySelectorAll('*')];
-  return nos.map((no) => {
-    const caixa = no.getBoundingClientRect();
-    const estilo = getComputedStyle(no);
-    const texto = [...no.childNodes].filter((filho) => filho.nodeType === 3).map((filho) => filho.textContent.trim()).join(' ').trim();
-    return {
-      tag: no.tagName.toLowerCase(),
-      cls: String(no.className || '').slice(0, 80),
-      texto: texto.slice(0, 120),
-      x: Math.round((caixa.x - base.x) * 100) / 100,
-      y: Math.round((caixa.y - base.y) * 100) / 100,
-      w: Math.round(caixa.width * 100) / 100,
-      h: Math.round(caixa.height * 100) / 100,
-      tamanho: estilo.fontSize,
-      peso: estilo.fontWeight,
-      familia: estilo.fontFamily,
-      cor: estilo.color,
-      entrelinha: estilo.lineHeight,
-      fundo: estilo.backgroundColor,
-      raio: estilo.borderRadius,
-    };
-  }).filter((item) => item.w > 0 && item.h > 0);
+  const visivel = (elemento) => {
+    for (let no = elemento; no && no !== document.documentElement; no = no.parentElement) {
+      if (no.hidden) return false;
+      const estilo = getComputedStyle(no);
+      if (estilo.display === 'none' || estilo.visibility === 'hidden') return false;
+    }
+    return true;
+  };
+  const corDe = (estilo) => {
+    const encontrado = estilo.color.match(/rgba?\\(([^)]+)\\)/);
+    if (!encontrado) return [0, 0, 0, 255];
+    const partes = encontrado[1].split(',').map((item) => Number(item.trim()));
+    const alfa = partes.length > 3 ? Math.round(partes[3] * 255) : 255;
+    return [Math.round(partes[0]), Math.round(partes[1]), Math.round(partes[2]), alfa];
+  };
+  const redondo = (valor) => Math.round(valor * 100) / 100;
+  const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  const textos = [];
+  while (walker.nextNode()) {
+    const no = walker.currentNode;
+    const pai = no.parentElement;
+    if (!pai || !visivel(pai)) continue;
+    const estilo = getComputedStyle(pai);
+    let texto = no.textContent.replace(/\\s+/g, ' ').trim();
+    if (!texto) continue;
+    if (estilo.textTransform === 'uppercase') texto = texto.toLocaleUpperCase('pt-BR');
+    if (estilo.textTransform === 'lowercase') texto = texto.toLocaleLowerCase('pt-BR');
+    const faixa = document.createRange();
+    faixa.selectNodeContents(no);
+    const caixa = faixa.getBoundingClientRect();
+    if (caixa.width < 0.5 || caixa.height < 0.5) continue;
+    const peso = Number.parseInt(estilo.fontWeight, 10);
+    textos.push({
+      texto,
+      x: redondo(caixa.x - base.x),
+      y: redondo(caixa.y - base.y),
+      largura: redondo(caixa.width),
+      altura: redondo(caixa.height),
+      tamanho: Number.parseFloat(estilo.fontSize),
+      peso: Number.isFinite(peso) ? peso : 400,
+      cor: corDe(estilo),
+    });
+  }
+  return textos;
 })()
 `;
 }
@@ -365,13 +293,56 @@ function tamanhoPng(buffer) {
   return { largura: buffer.readUInt32BE(16), altura: buffer.readUInt32BE(20) };
 }
 
+function conferirSha() {
+  const hash = createHash('sha256').update(readFileSync(html)).digest('hex');
+  if (hash !== shaEsperado) {
+    throw new Error(`o protótipo não é o arquivo fixado: ${hash}`);
+  }
+}
+
+function linhaDa(fonte, marca) {
+  const linhas = fonte.split('\n');
+  const indice = linhas.findIndex((linha) => linha.includes(marca));
+  if (indice < 0) throw new Error(`não achei ${marca} no protótipo`);
+  return indice;
+}
+
+async function chamarComEstado(pagina, scriptId, linha, chamada, mutacao) {
+  const criado = await pagina.enviar('Debugger.setBreakpoint', {
+    location: { scriptId, lineNumber: linha },
+  });
+  const breakpointId = criado.breakpointId;
+  const pausa = pagina.esperarEvento('Debugger.paused');
+  const execucao = avaliar(pagina, chamada);
+  const quadro = await pausa;
+  const frame = quadro.callFrames[0].callFrameId;
+  const avaliado = await pagina.enviar('Debugger.evaluateOnCallFrame', {
+    callFrameId: frame,
+    expression: mutacao,
+    returnByValue: true,
+  });
+  if (avaliado.exceptionDetails) {
+    throw new Error(avaliado.exceptionDetails.text || 'mutação do estado falhou');
+  }
+  await pagina.enviar('Debugger.removeBreakpoint', { breakpointId });
+  const seguiu = pagina.esperarEvento('Debugger.resumed');
+  await pagina.enviar('Debugger.resume');
+  await seguiu;
+  await execucao;
+}
+
 async function main() {
+  conferirSha();
   mkdirSync(saida, { recursive: true });
   const sessao = await abrirChrome();
   const { pagina, chrome, ws } = sessao;
   try {
     await pagina.enviar('Page.enable');
     await pagina.enviar('Runtime.enable');
+    await pagina.enviar('Debugger.enable');
+    const scriptPronto = pagina.esperarEvento('Debugger.scriptParsed', (params) => {
+      return typeof params.url === 'string' && params.url.startsWith('file:');
+    });
     await pagina.enviar('Emulation.setDeviceMetricsOverride', {
       width: 1400,
       height: 1600,
@@ -381,16 +352,30 @@ async function main() {
     const carregou = pagina.esperarEvento('Page.loadEventFired');
     await pagina.enviar('Page.navigate', { url: arquivoUrl(html) });
     await carregou;
-    await esperar(400);
+    const script = await scriptPronto;
+    const fonte = await pagina.enviar('Debugger.getScriptSource', { scriptId: script.scriptId });
+    if (!fonte.scriptSource.includes('function applyScene')) {
+      throw new Error(`script inesperado ${script.url} linhas ${fonte.scriptSource.split('\n').length}`);
+    }
+    const linhaApply = linhaDa(fonte.scriptSource, 'function applyScene(n, options = {})');
+    const linhaHud = linhaDa(fonte.scriptSource, 'function renderHud()');
+    const ajuste = script.startLine || 0;
+    process.stderr.write(`script ${script.scriptId} start ${ajuste} apply ${linhaApply} hud ${linhaHud}\n`);
+    await esperar(200);
     await avaliar(pagina, preparo);
-    const relatorio = [];
     for (const estado of estados) {
+      await chamarComEstado(pagina, script.scriptId, linhaApply + 1 + ajuste, estado.chamada, baseEstado + (estado.extra || ''));
+      if (estado.depois) await avaliar(pagina, estado.depois);
+      if (estado.hud) {
+        await chamarComEstado(pagina, script.scriptId, linhaHud + 1 + ajuste, 'renderHud()', estado.hud);
+      }
+      if (estado.apos) await avaliar(pagina, estado.apos);
       const caixa = await avaliar(pagina, expressaoCena(estado));
       if (!caixa || caixa.erro) throw new Error(`${estado.arquivo}: ${caixa?.erro || 'sem caixa'}`);
-      await esperar(450);
+      await esperar(200);
       const fresco = await avaliar(pagina, `
         (() => {
-          const alvo = document.querySelector('${estado.seletor}');
+          const alvo = document.querySelector(${JSON.stringify(estado.seletor)});
           const caixa = alvo.getBoundingClientRect();
           return { x: caixa.x, y: caixa.y, largura: alvo.offsetWidth, altura: alvo.offsetHeight };
         })()
@@ -409,19 +394,11 @@ async function main() {
       });
       const buffer = Buffer.from(foto.data, 'base64');
       const pixels = tamanhoPng(buffer);
-      const caminho = resolve(saida, `${estado.arquivo}.png`);
-      writeFileSync(caminho, buffer);
-      const layout = await avaliar(pagina, medidas(estado));
-      relatorio.push({
-        arquivo: estado.arquivo,
-        css: { largura: fresco.largura, altura: fresco.altura },
-        png: pixels,
-        cobertos: caixa.cobertos,
-      });
-      writeFileSync(`/tmp/fala-layout-${estado.arquivo}.json`, JSON.stringify(layout, null, 2));
-      process.stdout.write(`${estado.arquivo} ${pixels.largura}x${pixels.altura} css ${fresco.largura}x${fresco.altura}\n`);
+      writeFileSync(resolve(saida, `${estado.arquivo}.png`), buffer);
+      const textos = await avaliar(pagina, expressaoInventario(estado));
+      writeFileSync(resolve(saida, `${estado.arquivo}.json`), JSON.stringify({ textos }, null, 2));
+      process.stdout.write(`${estado.arquivo} ${pixels.largura}x${pixels.altura} css ${fresco.largura}x${fresco.altura} textos ${textos.length}\n`);
     }
-    writeFileSync('/tmp/fala-captura.json', JSON.stringify(relatorio, null, 2));
   } finally {
     try { ws.close(); } catch {}
     chrome.kill('SIGKILL');

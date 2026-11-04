@@ -44,7 +44,8 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 .PHONY: test foundation app llama-libs modelo-local visual dist
 
 define run-visual
-	mkdir -p build/visual/app build/visual/lado-a-lado
+	mkdir -p build/visual/app build/visual/lado-a-lado build/visual/prototipo
+	node scripts/capturar-prototipo.mjs
 	./tests/visual_app
 	./tests/visual_diff
 endef
@@ -98,15 +99,16 @@ visual: tests/visual_app tests/visual_diff
 	$(run-visual)
 
 tests/visual_app: tests/visual_app.mm tests/visual_estados.h src/shell/draw.mm src/shell/card_view.mm \
-	src/shell/tray_window.mm src/shell/draw.h src/shell/card_view.h src/shell/tray_window.h src/shell/tokens.h \
+	src/shell/tray_window.mm src/shell/menu_bar.mm src/shell/draw.h src/shell/card_view.h src/shell/tray_window.h \
+	src/shell/menu_bar.h src/shell/tokens.h \
 	src/surfaces/notch.cpp src/surfaces/gate.cpp src/fala/plain.cpp src/fala/*.hpp src/surfaces/*.hpp
 	$(CXX) $(CXXFLAGS) -I. -fobjc-arc -Wl,-dead_strip -o $@ tests/visual_app.mm \
-		src/shell/draw.mm src/shell/card_view.mm src/shell/tray_window.mm \
+		src/shell/draw.mm src/shell/card_view.mm src/shell/tray_window.mm src/shell/menu_bar.mm \
 		src/surfaces/notch.cpp src/surfaces/gate.cpp src/fala/plain.cpp \
 		-framework AppKit -framework QuartzCore -framework Carbon
 
 tests/visual_diff: tests/visual_diff.mm tests/visual_estados.h
-	$(CXX) $(CXXFLAGS) -I. -o $@ tests/visual_diff.mm -framework ImageIO -framework CoreGraphics -framework CoreFoundation
+	$(CXX) $(CXXFLAGS) -I. -fobjc-arc -o $@ tests/visual_diff.mm -framework ImageIO -framework CoreGraphics -framework CoreFoundation -framework Foundation
 
 tests/take_fake: tests/take_fake.cpp $(SRC) src/fala/*.hpp src/surfaces/*.hpp
 	$(CXX) $(CXXFLAGS) -o $@ tests/take_fake.cpp $(SRC) -framework CoreServices

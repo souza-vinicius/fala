@@ -1,5 +1,7 @@
 #include "tests/visual_estados.h"
 
+#import <Foundation/Foundation.h>
+
 #include <CoreGraphics/CoreGraphics.h>
 #include <ImageIO/ImageIO.h>
 
@@ -143,71 +145,6 @@ const uint8_t* pixelEm(const Image& image, int x, int y) {
   return image.pixels.data() + (static_cast<std::size_t>(y) * image.width + x) * 4;
 }
 
-int diferentesNaFaixa(const Image& proto, const Image& app, int y0, int y1, int dx, int dy) {
-  int ruins = 0;
-  for (int y = y0; y < y1; ++y) {
-    const int yy = y + dy;
-    for (int x = 0; x < proto.width; ++x) {
-      const int xx = x + dx;
-      if (yy < 0 || yy >= app.height || xx < 0 || xx >= app.width || !perto(pixelEm(proto, x, y), pixelEm(app, xx, yy))) {
-        ++ruins;
-      }
-    }
-  }
-  return ruins;
-}
-
-void piorFaixa(const Image& proto, const Image& app, int* y0out, int* y1out, int* difout, int* dxout, int* dyout,
-               int* melhorout) {
-  int melhorY = 0;
-  int melhorDif = -1;
-  const int altura = 24;
-  for (int y0 = 0; y0 < proto.height; y0 += altura) {
-    const int y1 = std::min(proto.height, y0 + altura);
-    const int dif = diferentesNaFaixa(proto, app, y0, y1, 0, 0);
-    if (dif > melhorDif) {
-      melhorDif = dif;
-      melhorY = y0;
-    }
-  }
-  const int y0 = melhorY;
-  const int y1 = std::min(proto.height, y0 + altura);
-  int bx = 0;
-  int by = 0;
-  int bm = melhorDif;
-  for (int dy = -3; dy <= 3; ++dy) {
-    for (int dx = -3; dx <= 3; ++dx) {
-      const int dif = diferentesNaFaixa(proto, app, y0, y1, dx, dy);
-      if (dif < bm) {
-        bm = dif;
-        bx = dx;
-        by = dy;
-      }
-    }
-  }
-  *y0out = y0;
-  *y1out = y1;
-  *difout = melhorDif;
-  *dxout = bx;
-  *dyout = by;
-  *melhorout = bm;
-}
-
-void escreveDeslocamento(char* texto, int dx, int dy) {
-  auto parte = [](char* destino, int valor) {
-    if (valor > 0) {
-      std::snprintf(destino, 8, "+%d", valor);
-    } else {
-      std::snprintf(destino, 8, "%d", valor);
-    }
-  };
-  char a[8];
-  char b[8];
-  parte(a, dx);
-  parte(b, dy);
-  std::snprintf(texto, 24, "(%s,%s)", a, b);
-}
-
 bool savePng(const std::string& path, int width, int height, const std::vector<uint8_t>& pixels) {
   CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
   CGDataProviderRef provider = CGDataProviderCreateWithData(nullptr, pixels.data(), pixels.size(), nullptr);
@@ -249,6 +186,146 @@ void paint(std::vector<uint8_t>& canvas, int canvasW, int originX, int originY, 
   }
 }
 
+struct Texto {
+  std::string texto;
+  double x = 0;
+  double y = 0;
+  double tamanho = 0;
+  int peso = 0;
+  int cor[4] = {0, 0, 0, 255};
+  bool usado = false;
+};
+
+int canalCor(int valor) { return std::clamp(valor, 0, 255); }
+
+std::vector<Texto> lerInventario(const std::string& path) {
+  std::vector<Texto> textos;
+  NSString* arquivo = [NSString stringWithUTF8String:path.c_str()];
+  NSData* dados = [NSData dataWithContentsOfFile:arquivo];
+  if (dados == nil) {
+    return textos;
+  }
+  id json = [NSJSONSerialization JSONObjectWithData:dados options:0 error:nil];
+  NSArray* lista = [json isKindOfClass:[NSDictionary class]] ? json[@"textos"] : nil;
+  if (![lista isKindOfClass:[NSArray class]]) {
+    return textos;
+  }
+  for (NSDictionary* item in lista) {
+    if (![item isKindOfClass:[NSDictionary class]]) {
+      continue;
+    }
+    Texto texto;
+    texto.texto = [item[@"texto"] isKindOfClass:[NSString class]] ? [item[@"texto"] UTF8String] : "";
+    texto.x = [item[@"x"] doubleValue];
+    texto.y = [item[@"y"] doubleValue];
+    texto.tamanho = [item[@"tamanho"] doubleValue];
+    texto.peso = [item[@"peso"] intValue];
+    NSArray* cor = item[@"cor"];
+    if ([cor isKindOfClass:[NSArray class]]) {
+      for (NSUInteger canal = 0; canal < cor.count && canal < 4; ++canal) {
+        texto.cor[canal] = canalCor([cor[canal] intValue]);
+      }
+      if (cor.count < 4) {
+        texto.cor[3] = 255;
+      }
+    }
+    textos.push_back(std::move(texto));
+  }
+  return textos;
+}
+
+bool textoCompativel(const Texto& proto, const Texto& app) {
+  if (proto.texto != app.texto) {
+    return false;
+  }
+  if (std::abs(proto.x - app.x) > 2.0 || std::abs(proto.y - app.y) > 2.0) {
+    return false;
+  }
+  if (std::abs(proto.tamanho - app.tamanho) > 0.5) {
+    return false;
+  }
+  if (proto.peso != app.peso) {
+    return false;
+  }
+  for (int canal = 0; canal < 4; ++canal) {
+    if (std::abs(proto.cor[canal] - app.cor[canal]) > 16) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void imprimirTexto(const char* tipo, const Texto& texto) {
+  std::printf("  %s \"%s\" em (%.2f, %.2f) tamanho %.2f peso %d\n", tipo, texto.texto.c_str(), texto.x, texto.y,
+              texto.tamanho, texto.peso);
+}
+
+struct InventarioConta {
+  int iguais = 0;
+  int total = 0;
+  int faltas = 0;
+  int sobras = 0;
+};
+
+InventarioConta conferirInventario(const std::string& nome) {
+  auto proto = lerInventario(std::string("build/visual/prototipo/") + nome + ".json");
+  auto app = lerInventario(std::string("build/visual/app/") + nome + ".json");
+  InventarioConta conta;
+  conta.total = static_cast<int>(proto.size());
+  int iguais = 0;
+  int faltas = 0;
+  int sobras = 0;
+  for (auto& item : proto) {
+    int melhor = -1;
+    double distancia = 1e9;
+    for (int indice = 0; indice < static_cast<int>(app.size()); ++indice) {
+      if (app[static_cast<std::size_t>(indice)].usado || !textoCompativel(item, app[static_cast<std::size_t>(indice)])) {
+        continue;
+      }
+      const double dx = item.x - app[static_cast<std::size_t>(indice)].x;
+      const double dy = item.y - app[static_cast<std::size_t>(indice)].y;
+      const double atual = dx * dx + dy * dy;
+      if (atual < distancia) {
+        distancia = atual;
+        melhor = indice;
+      }
+    }
+    if (melhor < 0) {
+      imprimirTexto("falta", item);
+      ++faltas;
+      continue;
+    }
+    app[static_cast<std::size_t>(melhor)].usado = true;
+    ++iguais;
+  }
+  for (const auto& item : app) {
+    if (!item.usado) {
+      imprimirTexto("sobra", item);
+      ++sobras;
+    }
+  }
+  conta.iguais = iguais;
+  conta.faltas = faltas;
+  conta.sobras = sobras;
+  return conta;
+}
+
+bool pertoVizinhanca(const Image& imagem, int x, int y, const uint8_t* pixel) {
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      const int xx = x + dx;
+      const int yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= imagem.width || yy >= imagem.height) {
+        continue;
+      }
+      if (perto(pixel, pixelEm(imagem, xx, yy))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 int main() {
@@ -256,68 +333,69 @@ int main() {
   int failed = 0;
   for (int index = 0; index < kEstadoCount; ++index) {
     const std::string nome = kEstados[index];
-    const std::string protoPath = std::string("tests/visual/prototipo/") + nome + ".png";
+    const std::string protoPath = std::string("build/visual/prototipo/") + nome + ".png";
     const std::string appPath = std::string("build/visual/app/") + nome + ".png";
+    const InventarioConta inventario = conferirInventario(nome);
+    if (inventario.faltas != 0 || inventario.sobras != 0) {
+      failed = 1;
+    }
     const Image proto = loadPng(protoPath);
     const Image app = loadPng(appPath);
     if (proto.width == 0 || app.width == 0) {
-      std::printf("%-32s sem imagem\n", nome.c_str());
+      std::printf("%-32s sem imagem  inventario %d/%d faltas %d sobras %d\n", nome.c_str(), inventario.iguais,
+                  inventario.total, inventario.faltas, inventario.sobras);
       failed = 1;
       continue;
     }
     if (proto.width != app.width || proto.height != app.height) {
-      std::printf("%-32s tamanho %dx%d contra %dx%d\n", nome.c_str(), app.width, app.height, proto.width,
-                  proto.height);
+      std::printf("%-32s tamanho %dx%d contra %dx%d  inventario %d/%d faltas %d sobras %d\n", nome.c_str(), app.width,
+                  app.height, proto.width, proto.height, inventario.iguais, inventario.total, inventario.faltas,
+                  inventario.sobras);
       failed = 1;
       continue;
     }
     const int count = proto.width * proto.height;
-    const std::vector<uint32_t> sementes = fundosDa(proto);
+    const std::vector<uint32_t> sementesProto = fundosDa(proto);
+    const std::vector<uint32_t> sementesApp = fundosDa(app);
     int iguais = 0;
     int conteudo = 0;
     int conteudoIgual = 0;
     std::vector<uint8_t> diff(static_cast<std::size_t>(count) * 4, 255);
-    for (int pixel = 0; pixel < count; ++pixel) {
-      const uint8_t* a = proto.pixels.data() + static_cast<std::size_t>(pixel) * 4;
-      const uint8_t* b = app.pixels.data() + static_cast<std::size_t>(pixel) * 4;
-      const int delta = std::max(canal(a[0], b[0]), std::max(canal(a[1], b[1]), canal(a[2], b[2])));
-      const bool igual = delta <= 16;
-      if (igual) {
-        ++iguais;
-      }
-      const bool chao = fundo(a, sementes) && fundo(b, sementes);
-      if (!chao) {
-        ++conteudo;
+    for (int y = 0; y < proto.height; ++y) {
+      for (int x = 0; x < proto.width; ++x) {
+        const uint8_t* a = pixelEm(proto, x, y);
+        const uint8_t* b = pixelEm(app, x, y);
+        const int delta = std::max(canal(a[0], b[0]), std::max(canal(a[1], b[1]), canal(a[2], b[2])));
+        const bool igual = pertoVizinhanca(app, x, y, a) || pertoVizinhanca(proto, x, y, b);
         if (igual) {
-          ++conteudoIgual;
+          ++iguais;
         }
+        const bool chao = fundo(a, sementesProto) && fundo(b, sementesApp);
+        if (!chao) {
+          ++conteudo;
+          if (igual) {
+            ++conteudoIgual;
+          }
+        }
+        uint8_t* out = diff.data() + (static_cast<std::size_t>(y) * proto.width + x) * 4;
+        if (igual) {
+          out[0] = 18;
+          out[1] = 18;
+          out[2] = 18;
+        } else {
+          const int mag = std::min(255, delta * 4);
+          out[0] = static_cast<uint8_t>(mag);
+          out[1] = 0;
+          out[2] = 0;
+        }
+        out[3] = 255;
       }
-      uint8_t* out = diff.data() + static_cast<std::size_t>(pixel) * 4;
-      if (igual) {
-        out[0] = 18;
-        out[1] = 18;
-        out[2] = 18;
-      } else {
-        const int mag = std::min(255, delta * 4);
-        out[0] = static_cast<uint8_t>(mag);
-        out[1] = 0;
-        out[2] = 0;
-      }
-      out[3] = 255;
     }
     const double geral = static_cast<double>(iguais) / static_cast<double>(count);
     const double sem = conteudo == 0 ? 1 : static_cast<double>(conteudoIgual) / static_cast<double>(conteudo);
-    int faixa0 = 0;
-    int faixa1 = 0;
-    int faixaDif = 0;
-    int faixaDx = 0;
-    int faixaDy = 0;
-    int faixaMelhor = 0;
-    piorFaixa(proto, app, &faixa0, &faixa1, &faixaDif, &faixaDx, &faixaDy, &faixaMelhor);
-    char deslocamento[24];
-    escreveDeslocamento(deslocamento, faixaDx, faixaDy);
-    std::printf("%-32s %dx%d  geral %.4f  sem-fundo %.4f  pior faixa %d-%d dif %d, melhor %s %d\n", nome.c_str(),
-                proto.width, proto.height, geral, sem, faixa0, faixa1, faixaDif, deslocamento, faixaMelhor);
+    std::printf("%-32s %dx%d  inventario %d/%d faltas %d sobras %d  conteudo %.4f  geral %.4f\n", nome.c_str(),
+                proto.width, proto.height, inventario.iguais, inventario.total, inventario.faltas, inventario.sobras,
+                sem, geral);
     const int canvasW = proto.width * 3;
     std::vector<uint8_t> canvas(static_cast<std::size_t>(canvasW) * proto.height * 4, 0);
     for (std::size_t byte = 3; byte < canvas.size(); byte += 4) {
@@ -335,7 +413,7 @@ int main() {
       std::fprintf(stderr, "não gravei %s\n", side.c_str());
       failed = 1;
     }
-    if (geral < 0.98) {
+    if (sem < 0.98) {
       failed = 1;
     }
   }
