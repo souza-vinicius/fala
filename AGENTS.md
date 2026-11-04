@@ -34,9 +34,9 @@ Ao mudar uma regra que a pessoa percebe, atualize o requisito no PRD na mesma mu
 
 ## Direção da interface
 
-A interface segue o protótipo do Open Design `fala-qoder-deepseek`. O campo ativo permanece claro. O Fala! é um cartão preto sob o notch. Ouvindo cabe na linha da câmera. Em Entregue a frase aparece no campo. Em Guardada o campo permanece como estava e o cartão oferece a cola. Um acento só marca o estado e a frase que acabou de entrar.
+A interface segue o protótipo do Open Design `fala-qoder-deepseek`. O protótipo vale mais do que o texto escrito. Quando a cópia, o PRD ou outro documento cortam ou trocam um elemento, um texto, um estado ou um controle do protótipo, vale o protótipo. O aplicativo Notas do protótipo é só ilustração. O campo ativo permanece claro. O Fala! é um cartão preto sob o notch. Ouvindo é o cartão do protótipo. Em Entregue a frase aparece no campo. Em Guardada o campo permanece como estava e o cartão oferece a cola. Um acento só marca o estado e a frase que acabou de entrar.
 
-Esse protótipo é a referência visual. A cópia da interface continua a do glossário. No arquivo do protótipo, a página se apresenta como ditado, o botão diz Colar e a barra do Notas cita o iCloud. Essas três formas ficam de fora.
+Esse protótipo é a referência visual. No arquivo do protótipo, a página se apresenta como ditado, o botão diz Colar e a barra do Notas cita o iCloud. Essas três formas ficam de fora.
 
 ## Memória entre sessões
 

@@ -47,7 +47,9 @@ on pick(id, now):
     paint(picture)
 ```
 
-Não há segundo método de começar. Não há `cola` na janela. Se desenhar dentro do notch não se sustentar, a barra de menus chama o mesmo `Top`.
+Não há segundo método de começar. Não há `cola` na janela. Numa tela sem notch, o item da barra e o menu escuro chamam o mesmo `Top`. O HUD pinta os estados da tomada e some no ocioso e com o menu aberto. A troca segue `NSApplicationDidChangeScreenParametersNotification`.
+
+O realce da frase entregue é um painel transparente, sem foco, que ignora o mouse, no retângulo que o campo devolve para o trecho inserido. Sem retângulo, não há painel e não há aviso. O ícone do Dock nasce no build, a partir do tile do protótipo, e entra no `Info.plist`.
 
 ### Janela do Dock
 
@@ -60,6 +62,12 @@ on copy(id):
 
 on delete(id, now):
     paint(window.delete(id, now))
+
+on undo(now):
+    paint(window.undo(now))
+
+on commit_delete(now):
+    window.commit_delete(now)
 
 on change_shortcut(key, now):
     picture = window.set_shortcut(key, now)
@@ -79,7 +87,7 @@ on which_screen():
     gate.first_screen()
 ```
 
-`pull` é o download que a pessoa pediu. Quando faltam o modelo e as permissões, `first_screen` devolve permissions e o gate guarda os dois, para o download poder ser pedido ao lado.
+`pull` é o download que a pessoa pediu, e só depois do clique. Quando faltam o modelo e as permissões, `first_screen` devolve model. Pronto vem no fim do download. As permissões são a janela seguinte, se falta alguma. As três linhas ficam visíveis, com contagem e Continuar. A janela não avança sozinha.
 
 ## Mapa
 
@@ -101,7 +109,7 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 
 Atalho, notch, barra de menus e janela do Dock importam `Top`, `TrayWindow` ou `Gate`. Importar `State`, `Tray`, `Audio`, `Pasteboard`, `Field` ou `Speech` a partir dessas superfícies quebra o build. A raiz é o único código que nomeia `Deps`.
 
-O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. As linhas do app vão para o log do sistema no subsistema `com.fala.Fala`, categoria `app`. O comando é `log stream --predicate 'subsystem == "com.fala.Fala"'`. Ao encerrar, solta a porta de fala antes do processo sair. Enquanto a janela ACESSO está aberta, o relógio confere as permissões. Voltar a ser o app ativo também confere. A Option direita é instalada quando a acessibilidade e o monitoramento de entrada chegam. `card_view.mm` pinta o cartão e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta a barra quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. Nenhuma dessas vistas guarda fase.
+O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. As linhas do app vão para o log do sistema no subsistema `com.fala.Fala`, categoria `app`. O comando é `log stream --predicate 'subsystem == "com.fala.Fala"'`. Ao encerrar, solta a porta de fala antes do processo sair. Enquanto a janela de permissões está aberta, o relógio confere as permissões. Voltar a ser o app ativo também confere. A Option direita é instalada quando a acessibilidade e o monitoramento de entrada chegam. `card_view.mm` pinta o cartão, o HUD e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta o item da barra e o menu escuro quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. O realce da frase entregue e o ícone do Dock saem do mesmo desenho. Nenhuma dessas vistas guarda fase.
 
 Ouvindo e Escrevendo são fases de um estado. Não são pacotes em sequência.
 
@@ -133,20 +141,26 @@ fn TrayWindow.copy(id: ClipId) -> CopyResult
 fn TrayWindow.delete(id: ClipId, now: Instant) -> TrayView
     = not implemented
 
+fn TrayWindow.undo(now: Instant) -> TrayView
+    = not implemented
+
+fn TrayWindow.commit_delete(now: Instant) -> TrayView
+    = not implemented
+
 fn TrayWindow.set_shortcut(key: Key, now: Instant) -> TrayView
     = not implemented
 
 fn Gate.recheck() -> Picture
     reavalia o gate bloqueado sem mudar a regra
-    a linha concedida some
-    nada faltando segue para o download ou para o cartão ocioso
+    as três linhas continuam, e o interruptor acompanha o sistema
+    a janela não avança sozinha
 
 fn Gate.pull() -> Picture
     = not implemented
 
 fn Gate.first_screen() -> FirstScreen
-    permissão faltando devolve permissions, mesmo com o modelo faltando
-    só o modelo faltando devolve model
+    modelo faltando devolve model, mesmo com permissão faltando
+    só permissão faltando devolve permissions
 ```
 
 ```
@@ -433,12 +447,12 @@ prune(now):
 ```
 first_screen():
     missing = blockers(key(shortcut))
-    if any permission is in missing:
-        gate = blocked { missing }
-        return permissions
     if model is in missing:
         gate = blocked { model }
         return model
+    if any permission is in missing:
+        gate = blocked { the three permissions, each granted or not }
+        return permissions
     return none
 ```
 
@@ -459,10 +473,10 @@ O dono fechou o corpo. O requisito está no PRD. Este mapa descreve a função.
 | Cópia durante Escrevendo | `copy_while_writing` é o `copy` normal: `Pasteboard.replace` e `replaced`. |
 | Prazo e teto no mesmo passe | `same_instant_tie` remove primeiro quem passou do prazo e depois aplica o teto. |
 | Tecla trocada | `Permissions.missing` usa o mesmo monitoramento de entrada para qualquer tecla do atalho. Concedida, a tecla começa a tomada. |
-| Primeira tela | Se falta permissão, `first_screen` devolve permissions, mesmo com o modelo faltando. O gate guarda os dois e o download pode ser pedido ao lado. Se só falta o modelo, devolve model. |
+| Primeira tela | Se falta o modelo, `first_screen` devolve model, mesmo com permissão faltando. Pronto abre as permissões em seguida, se falta alguma. As três linhas ficam visíveis. Continuar só fecha com as três concedidas. |
 | Modelo residente | Desde 3/11/2026 a porta `Speech` roda no processo do Fala!. O modelo carrega na abertura e fica enquanto o app está aberto, para a tomada não pagar a carga fria. |
 | Fala maior que o teto | No teto da escuta, `advance` chama `end_listening` e a tomada segue para Escrevendo. Não há junção. |
 | Escrita no cursor | `write_and_read_back` insere no cursor. A seleção permanece. |
 | Como o processo sobe | Aplicativo que a pessoa abre, com ícone no Dock, e que permanece aberto. Não entra no login. |
 | Duração de Escrevendo | `Card.writing` não carrega duração. |
-| Desenho no notch | O shell desenha o cartão. A barra de menus chama o mesmo `Top`. |
+| Desenho no notch | O shell desenha o cartão. Sem notch, o item da barra, o menu e o HUD chamam o mesmo `Top`. O realce da frase fica sobre o campo. O ícone do Dock entra no build. |
