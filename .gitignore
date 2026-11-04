@@ -13,6 +13,8 @@ tests/ports_fake
 tests/field_host
 tests/activate_pid
 tests/take_machine
+tests/visual_app
+tests/visual_diff
 tests/libfala_memory_audio.dylib
 Fala.app/
 third_party/llama.cpp/build/

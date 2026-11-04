@@ -40,7 +40,13 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 	-framework QuartzCore \
 	-framework Carbon
 
-.PHONY: test foundation app llama-libs modelo-local
+.PHONY: test foundation app llama-libs modelo-local visual
+
+define run-visual
+	mkdir -p build/visual/app build/visual/lado-a-lado
+	./tests/visual_app
+	./tests/visual_diff
+endef
 
 MODELO_DIR := $(HOME)/Library/Application Support/Fala/modelo
 PROOF_DIR := proof
@@ -76,11 +82,26 @@ Fala.app/Contents/MacOS/Fala: Makefile $(SHELL_MM) src/shell/tokens.h src/shell/
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none --options runtime \
 		--entitlements src/shell/Fala.entitlements Fala.app
 
-test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests/take_machine
+test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests/take_machine tests/visual_app tests/visual_diff
 	./tests/take_fake
 	./tests/ports_fake
 	./tests/take_machine
 	python3 scripts/check-surfaces.py
+	$(run-visual)
+
+visual: tests/visual_app tests/visual_diff
+	$(run-visual)
+
+tests/visual_app: tests/visual_app.mm tests/visual_estados.h src/shell/draw.mm src/shell/card_view.mm \
+	src/shell/tray_window.mm src/shell/draw.h src/shell/card_view.h src/shell/tray_window.h src/shell/tokens.h \
+	src/surfaces/notch.cpp src/surfaces/gate.cpp src/fala/plain.cpp src/fala/*.hpp src/surfaces/*.hpp
+	$(CXX) $(CXXFLAGS) -I. -fobjc-arc -Wl,-dead_strip -o $@ tests/visual_app.mm \
+		src/shell/draw.mm src/shell/card_view.mm src/shell/tray_window.mm \
+		src/surfaces/notch.cpp src/surfaces/gate.cpp src/fala/plain.cpp \
+		-framework AppKit -framework QuartzCore -framework Carbon
+
+tests/visual_diff: tests/visual_diff.mm tests/visual_estados.h
+	$(CXX) $(CXXFLAGS) -I. -o $@ tests/visual_diff.mm -framework ImageIO -framework CoreGraphics -framework CoreFoundation
 
 tests/take_fake: tests/take_fake.cpp $(SRC) src/fala/*.hpp src/surfaces/*.hpp
 	$(CXX) $(CXXFLAGS) -o $@ tests/take_fake.cpp $(SRC) -framework CoreServices
