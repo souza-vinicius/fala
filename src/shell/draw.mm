@@ -220,7 +220,7 @@ NSRect FalaDrawChrome(NSRect bounds, NSString* side) {
   [fala_ui::Titlebar() setFill];
   NSRectFill(NSMakeRect(0, 1, NSWidth(bounds), 36));
   FalaFillRect(NSMakeRect(0, 37, NSWidth(bounds), 1), fala_ui::TitlebarLine());
-  FalaTraffic(13, 13.5);
+  FalaTraffic(13, 14);
   NSFont* titleFont = FalaFont(13, 400, YES, NO);
   NSString* title = @"Fala!";
   const CGSize titleSize = FalaMeasure(title, titleFont, 0.13);
@@ -233,7 +233,7 @@ NSRect FalaDrawChrome(NSRect bounds, NSString* side) {
   }
   [NSGraphicsContext.currentContext restoreGraphicsState];
   FalaStroke(FalaRound(NSInsetRect(bounds, 0.5, 0.5), fala_ui::kWindowRadius - 0.5), fala_ui::WindowBorder(), 1);
-  return NSMakeRect(13, 13.5, 11, 11);
+  return NSMakeRect(13, 14, 11, 11);
 }
 
 void FalaTraffic(CGFloat x, CGFloat y) {
