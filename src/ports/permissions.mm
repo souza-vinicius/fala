@@ -4,7 +4,6 @@
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
-#import <IOKit/hidsystem/IOHIDLib.h>
 
 namespace fala {
 namespace {
@@ -15,15 +14,12 @@ bool microphone_granted() {
 
 bool accessibility_granted() { return AXIsProcessTrusted(); }
 
-bool input_granted() { return IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted; }
-
 }  // namespace
 
 SystemPermissions::SystemPermissions(Key right_option) : right_option_(right_option) {}
 
 std::set<Blocker> SystemPermissions::missing(Source source, Key shortcut) {
-  return blockers_for(source, shortcut, right_option_, microphone_granted(), accessibility_granted(),
-                      input_granted());
+  return blockers_for(source, shortcut, right_option_, microphone_granted(), accessibility_granted());
 }
 
 Key right_option_key() { return Key{kVK_RightOption}; }
@@ -37,35 +33,23 @@ void open_pane(NSString* anchor) {
 
 }  // namespace
 
-bool request_microphone() {
+void request_microphone() {
   const AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
   if (status == AVAuthorizationStatusNotDetermined) {
     [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL) {}];
-    return false;
+    return;
   }
   if (status == AVAuthorizationStatusDenied || status == AVAuthorizationStatusRestricted) {
     open_pane(@"Privacy_Microphone");
-    return true;
   }
-  return false;
 }
 
-bool request_accessibility() {
+void request_accessibility() {
   NSDictionary* options = @{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES};
   const BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
   if (!trusted) {
     open_pane(@"Privacy_Accessibility");
-    return true;
   }
-  return false;
-}
-
-bool request_input_monitoring() {
-  if (!IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)) {
-    open_pane(@"Privacy_ListenEvent");
-    return true;
-  }
-  return false;
 }
 
 void reveal_permission(Blocker blocker) {
@@ -75,9 +59,6 @@ void reveal_permission(Blocker blocker) {
       return;
     case Blocker::accessibility:
       open_pane(@"Privacy_Accessibility");
-      return;
-    case Blocker::input_monitoring:
-      open_pane(@"Privacy_ListenEvent");
       return;
     case Blocker::model:
       return;

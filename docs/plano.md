@@ -54,7 +54,7 @@ Dependem da etapa 1. Correm ao mesmo tempo. Nenhuma escreve a fase. A fase é da
 
 2D Campo e área de transferência. Uma trilha só, porque os dois braços são o `commit`. Escrita com leitura de volta. Empréstimo que devolve texto, arquivo ou imagem inteiros, ou não mexe na área. `replace` só quando a pessoa copia. Não rouba o foco. Não ativa a janela do Fala!.
 
-2E Permissões e download. Microfone, acessibilidade e monitoramento de entrada. O atalho padrão exige os três. O controle do notch exige microfone e acessibilidade. Download sem conta, com falha e nova tentativa. Arquivo incompleto não libera tomada.
+2E Permissões e download. Microfone e acessibilidade. O atalho e o controle do notch exigem as duas. Download sem conta, com falha e nova tentativa. Arquivo incompleto não libera tomada.
 
 2F Disco da bandeja. A lista é a do domínio. O store troca o conjunto inteiro. Fora do iCloud e do Time Machine. Sair da bandeja é sair do disco. Sem daemon: a poda roda no próximo `advance` ou `open`.
 
@@ -116,7 +116,7 @@ O dono fechou o corpo. O requisito está no PRD. Uma decisão em aberto não par
 - A cola em campo de senha não acontece. O aviso é O Fala! não dita ali. Nada é escrito e a área de transferência não muda.
 - A cópia pela janela funciona durante Escrevendo e devolve replaced.
 - No mesmo passe, o prazo poda antes do teto.
-- A tecla nova usa a mesma permissão de monitoramento de entrada e começa a tomada, em toque e em segura.
+- A tecla nova usa a mesma permissão de acessibilidade e começa a tomada, em toque e em segura.
 - Quando faltam o modelo e as permissões, a primeira tela mostra as permissões. O download pode ser pedido ao lado.
 - O modelo carrega na abertura e fica enquanto o Fala! está aberto. O corpo está na porta `Speech`.
 - No teto da escuta a tomada termina e segue para Escrevendo. Fala maior que o teto não é juntada.

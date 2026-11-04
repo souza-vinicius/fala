@@ -374,9 +374,7 @@ FirstScreen Engine::first_screen() {
   advance(now_);
   auto missing = blockers(Source::from_key(state_.shortcut));
   const bool model = missing.count(Blocker::model) != 0;
-  const bool permission = missing.count(Blocker::microphone) != 0 ||
-                          missing.count(Blocker::accessibility) != 0 ||
-                          missing.count(Blocker::input_monitoring) != 0;
+  const bool permission = missing.count(Blocker::microphone) != 0 || missing.count(Blocker::accessibility) != 0;
   auto paint = [&] {
     if (draw_) {
       draw_(picture(false, AccentQuiet{}));

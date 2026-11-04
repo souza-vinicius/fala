@@ -98,8 +98,7 @@ GateKind gateKind(const fala::Picture& picture) {
     return GateKind::none;
   }
   const bool permission = blocked->missing.count(fala::Blocker::microphone) != 0 ||
-                          blocked->missing.count(fala::Blocker::accessibility) != 0 ||
-                          blocked->missing.count(fala::Blocker::input_monitoring) != 0;
+                          blocked->missing.count(fala::Blocker::accessibility) != 0;
   if (permission) {
     return GateKind::permissions;
   }
@@ -504,8 +503,6 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   NSRect pull_;
   BOOL pullOn_;
   NSRect close_;
-  NSRect reopen_;
-  BOOL reopenOn_;
   std::vector<LineHit> lines_;
 }
 
@@ -533,7 +530,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   }
   const GateKind kind = gateKind(picture_);
   if (kind == GateKind::permissions) {
-    return NSMakeSize(fala_ui::kPermsW, self.offersReopen ? 444 : 380);
+    return NSMakeSize(fala_ui::kPermsW, 325);
   }
   if (kind == GateKind::ready) {
     return NSMakeSize(fala_ui::kDownloadW, 331);
@@ -549,7 +546,6 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   prepare();
   wipe(self.bounds);
   pullOn_ = NO;
-  reopenOn_ = NO;
   lines_.clear();
   if (![self showsGate]) {
     return;
@@ -653,23 +649,22 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 - (void)drawPermissions {
   close_ = FalaDrawChrome(self.bounds, @"ACESSO");
   FalaDrawText(@"PRIMEIROS PASSOS", 25, 61, FalaFont(9.5, 400, NO, NO), fala_ui::SideInk(), 12, 1.425);
-  FalaDrawText(@"Três permissões, uma tomada.", 25, 79, FalaFont(20, 650, NO, NO), fala_ui::Heading(), 23.2, -0.36);
+  FalaDrawText(@"Duas permissões, uma tomada.", 25, 79, FalaFont(20, 650, NO, NO), fala_ui::Heading(), 23.2, -0.36);
   FalaDrawText(@"Para ouvir, colar no campo ativo e ler a Option direita.", 25, 110.19, FalaFont(12, 400, NO, NO),
                fala_ui::TraySub(), 18, 0);
-  const fala::Blocker rows[] = {fala::Blocker::microphone, fala::Blocker::accessibility,
-                                fala::Blocker::input_monitoring};
-  const char* names[] = {"Microfone", "Acessibilidade", "Monitoramento de entrada"};
-  const char* helps[] = {"para ouvir a tomada", "para colar no campo ativo", "para a Option direita"};
-  const CGFloat nameY[] = {158.19, 213.19, 268.19};
-  const CGFloat rowCenter[] = {171.5, 226.5, 281.5};
-  const CGFloat rules[] = {144, 199, 254, 309};
+  const fala::Blocker rows[] = {fala::Blocker::microphone, fala::Blocker::accessibility};
+  const char* names[] = {"Microfone", "Acessibilidade"};
+  const char* helps[] = {"para ouvir a tomada", "para colar e ler a Option direita"};
+  const CGFloat nameY[] = {158.19, 213.19};
+  const CGFloat rowCenter[] = {171.5, 226.5};
+  const CGFloat rules[] = {144, 199, 254};
   std::set<fala::Blocker> missing;
   if (const auto* blocked = std::get_if<fala::GateBlocked>(&picture_.gate)) {
     missing = blocked->missing;
   }
   int granted = 0;
   NSColor* iconBg = [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.07];
-  for (int index = 0; index < 3; ++index) {
+  for (int index = 0; index < 2; ++index) {
     const BOOL on = missing.count(rows[index]) == 0;
     if (on) {
       granted += 1;
@@ -684,9 +679,6 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
         break;
       case fala::Blocker::accessibility:
         FalaAccessIcon(icon);
-        break;
-      case fala::Blocker::input_monitoring:
-        FalaKeyboardIcon(icon);
         break;
       case fala::Blocker::model:
         break;
@@ -704,31 +696,18 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   for (CGFloat rule : rules) {
     FalaFillRect(NSMakeRect(24, rule, 376, 1), fala_ui::PaperLine());
   }
-  NSString* count = [NSString stringWithFormat:@"%d de 3 concedidas", granted];
-  FalaDrawText(count, 25, 337.19, FalaFont(10, 400, NO, NO), fala_ui::Hex(0x8A7F6E), 12, 0);
-  const BOOL enabled = granted == 3;
-  pull_ = NSMakeRect(300, 328, 100, 32);
+  NSString* count = [NSString stringWithFormat:@"%d de 2 concedidas", granted];
+  FalaDrawText(count, 25, 282.19, FalaFont(10, 400, NO, NO), fala_ui::Hex(0x8A7F6E), 12, 0);
+  const BOOL enabled = granted == 2;
+  pull_ = NSMakeRect(300, 273, 100, 32);
   pullOn_ = enabled;
   if (enabled) {
     FalaFill(FalaRound(pull_, 7), fala_ui::Hex(0x211D17));
   } else {
     FalaFill(FalaRound(pull_, 7), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.13]);
   }
-  FalaDrawText(@"Continuar", 326.84, 335.69, FalaFont(12, 600, NO, NO),
+  FalaDrawText(@"Continuar", 326.84, 280.69, FalaFont(12, 600, NO, NO),
                enabled ? fala_ui::Hex(0xF7F2E8) : fala_ui::Hex(0x9D9280), 14, 0);
-  if (!self.offersReopen) {
-    return;
-  }
-  FalaDrawText(@"O Monitoramento de entrada ainda é o da abertura.", 25, 368, FalaFont(10.5, 400, NO, NO),
-               fala_ui::Hex(0x8A7F6E), 14, 0);
-  NSString* reopen = @"Abrir de novo";
-  NSFont* button = FalaFont(12, 600, NO, NO);
-  const CGFloat textWidth = FalaMeasure(reopen, button, 0).width;
-  const CGFloat buttonWidth = textWidth + 28;
-  reopen_ = NSMakeRect(25, 390, buttonWidth, 32);
-  reopenOn_ = YES;
-  FalaFill(FalaRound(reopen_, 7), fala_ui::Hex(0x211D17));
-  FalaDrawText(reopen, NSMinX(reopen_) + (buttonWidth - textWidth) / 2, 397.69, button, fala_ui::Hex(0xF7F2E8), 14, 0);
 }
 
 - (void)mouseDown:(NSEvent*)event {
@@ -742,10 +721,6 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
   if (NSPointInRect(point, close_) && self.onClose != nil) {
     self.onClose();
-    return;
-  }
-  if (reopenOn_ && NSPointInRect(point, reopen_) && self.onReopen != nil) {
-    self.onReopen();
     return;
   }
   if (pullOn_ && NSPointInRect(point, pull_) && self.onPull != nil) {

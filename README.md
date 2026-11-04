@@ -19,7 +19,7 @@ Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os term
 
 ## Instalar pelo download
 
-Baixe o zip `Fala-0.1.0.zip`. Mova o `Fala.app` para a pasta Aplicativos e abra. Conceda o microfone, a acessibilidade e o monitoramento de entrada. Na primeira tela, clique em Baixar. Os dois arquivos do modelo somam cerca de 5,6 GB e não vêm dentro do zip. O Fala! só começa o download se o volume tem o que ainda falta, mais 10%.
+Baixe o zip `Fala-0.1.0.zip`. Mova o `Fala.app` para a pasta Aplicativos e abra. Conceda o microfone e a acessibilidade. Na primeira tela, clique em Baixar. Os dois arquivos do modelo somam cerca de 5,6 GB e não vêm dentro do zip. O Fala! só começa o download se o volume tem o que ainda falta, mais 10%.
 
 Se o Gatekeeper disser que o Fala! não pode ser aberto porque é de um desenvolvedor não identificado, o zip foi assinado sem notarização. Abra o Fala! uma vez e feche o aviso. Em Ajustes do Sistema, Privacidade e Segurança, clique em "Abrir Mesmo Assim" na linha do Fala! e confirme com a senha. Um pacote notarizado não pede esse passo.
 
@@ -35,6 +35,6 @@ open Fala.app
 
 `git submodule update --init` traz o llama.cpp fixado na prova. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` liga os dois arquivos E4B de `proof/models` em `~/Library/Application Support/Fala/modelo`, sem copiar os gigabytes. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
 
-Se o Fala! aparece ligado na lista de Acessibilidade ou de Monitoramento de entrada e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
+Se o Fala! aparece ligado na lista de Acessibilidade e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
 
 O log do app sai no subsistema `com.fala.Fala`. Para ver ao vivo: `log stream --predicate 'subsystem == "com.fala.Fala"'`.

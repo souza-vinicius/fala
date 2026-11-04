@@ -16,6 +16,27 @@ const chromeBin = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const porta = 51987;
 const shaEsperado = '12b424cd5cf0ef7b4e16b98a92e64a51ae54a6ddcd6ae65f46e8abeddd652398';
 
+// Divergências autorizadas da referência. O resto fica proibido: não esconder
+// um elemento (esconde) nem cobrir uma região (cobre).
+//
+// Permissões. Decisão do dono em 2026-11-04: "Pode remover a terceira linha,
+// já que ela não é necessária." No macOS 26, com a Acessibilidade concedida,
+// o tccd trata a escuta do teclado como concedida e o tap da Option direita
+// nasce sem linha de ListenEvent. docs/decisions.tsv.
+const divergenciaPermissoes = `
+  const entrada = document.querySelector('[data-perm="input"]')?.closest('.perm-row');
+  if (entrada) entrada.remove();
+  const titulo = document.getElementById('permsTitle');
+  if (titulo) titulo.textContent = 'Duas permissões, uma tomada.';
+  const ajuda = document.querySelector('[data-perm="access"]')?.closest('.perm-row')?.querySelector('.perm-help');
+  if (ajuda) ajuda.textContent = 'para colar e ler a Option direita';
+`;
+const contagemDuas = `
+  if (typeof permsCount !== 'undefined' && permsCount) {
+    permsCount.textContent = permsCount.textContent.replace('de 3', 'de 2');
+  }
+`;
+
 const baseEstado = `
 if (!window.__falaSnippets) {
   window.__falaSnippets = state.snippets.map((item) => Object.assign({}, item));
@@ -32,8 +53,8 @@ const estados = [
   { arquivo: 'download em curso', seletor: '#dlWindow', chamada: "applyScene(1, { variant: 'curso' })", depois: 'stopDownloadLoop(); paintDownloadProgress(62);' },
   { arquivo: 'download falhou', seletor: '#dlWindow', chamada: "applyScene(1, { variant: 'falha' })" },
   { arquivo: 'download pronto', seletor: '#dlWindow', chamada: 'applyScene(2)' },
-  { arquivo: 'permissões', seletor: '#permsWindow', chamada: 'applyScene(3)' },
-  { arquivo: 'permissões com 2 de 3', seletor: '#permsWindow', chamada: 'applyScene(3)', extra: 'state.perms = { mic: true, access: true, input: false };' },
+  { arquivo: 'permissões', seletor: '#permsWindow', chamada: 'applyScene(3)', extra: divergenciaPermissoes, depois: contagemDuas },
+  { arquivo: 'permissões com 1 de 2', seletor: '#permsWindow', chamada: 'applyScene(3)', extra: divergenciaPermissoes + 'state.perms = { mic: true, access: false };', depois: contagemDuas },
   { arquivo: 'senha', seletor: '.notch', chamada: 'applyScene(4)' },
   { arquivo: 'ouvindo', seletor: '.notch', chamada: 'applyScene(5)', depois: 'cancelFlow(); paintListening(0);' },
   { arquivo: 'ouvindo com o tempo que falta', seletor: '.notch', chamada: 'applyScene(5)', depois: 'cancelFlow(); paintListening(25);' },

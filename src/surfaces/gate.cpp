@@ -11,8 +11,7 @@ void add_row(GateCopy& copy, Blocker blocker, const char* text) {
 }
 
 bool permission(const std::set<Blocker>& missing) {
-  return has(missing, Blocker::microphone) || has(missing, Blocker::accessibility) ||
-         has(missing, Blocker::input_monitoring);
+  return has(missing, Blocker::microphone) || has(missing, Blocker::accessibility);
 }
 
 }  // namespace
@@ -41,7 +40,6 @@ GateCopy paint_gate(const GateView& gate) {
   }
   add_row(copy, Blocker::microphone, "Microfone");
   add_row(copy, Blocker::accessibility, "Acessibilidade");
-  add_row(copy, Blocker::input_monitoring, "Monitoramento de entrada");
   copy.control = "Continuar";
   return copy;
 }

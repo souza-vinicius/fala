@@ -8,7 +8,7 @@ inline const char* const kEstados[] = {
     "download falhou",
     "download pronto",
     "permissões",
-    "permissões com 2 de 3",
+    "permissões com 1 de 2",
     "senha",
     "ouvindo",
     "ouvindo com o tempo que falta",

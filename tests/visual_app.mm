@@ -93,12 +93,11 @@ fala::Picture cardPicture(const std::string& nome) {
     return picture;
   }
   if (nome == "permissões") {
-    picture.gate = fala::GateBlocked{
-        {fala::Blocker::microphone, fala::Blocker::accessibility, fala::Blocker::input_monitoring}};
+    picture.gate = fala::GateBlocked{{fala::Blocker::microphone, fala::Blocker::accessibility}};
     return picture;
   }
-  if (nome == "permissões com 2 de 3") {
-    picture.gate = fala::GateBlocked{{fala::Blocker::input_monitoring}};
+  if (nome == "permissões com 1 de 2") {
+    picture.gate = fala::GateBlocked{{fala::Blocker::accessibility}};
     return picture;
   }
   if (nome == "recortes no cartão com Colado") {
@@ -131,7 +130,7 @@ fala::TrayView trayFor(const std::string& nome) {
 
 bool gateState(const std::string& nome) {
   return nome == "download em curso" || nome == "download falhou" || nome == "download pronto" || nome == "permissões" ||
-         nome == "permissões com 2 de 3";
+         nome == "permissões com 1 de 2";
 }
 
 bool trayState(const std::string& nome) {

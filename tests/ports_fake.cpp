@@ -139,21 +139,22 @@ void check_mic() {
 void check_permissions() {
   const auto right = fala::right_option_key();
   CHECK(right.value != 0);
-  const auto notch = fala::blockers_for(fala::Source::notch(), fala::Key{9}, right, false, true, false);
+  const auto notch = fala::blockers_for(fala::Source::notch(), fala::Key{9}, right, false, true);
   CHECK(notch.count(fala::Blocker::microphone) == 1);
   CHECK(notch.count(fala::Blocker::accessibility) == 0);
-  CHECK(notch.count(fala::Blocker::input_monitoring) == 0);
-  const auto ready = fala::blockers_for(fala::Source::from_key(right), right, right, true, true, true);
+  CHECK(notch.size() == 1);
+  const auto ready = fala::blockers_for(fala::Source::from_key(right), right, right, true, true);
   CHECK(ready.empty());
-  const auto listening = fala::blockers_for(fala::Source::from_key(right), right, right, true, true, false);
-  CHECK(listening.count(fala::Blocker::input_monitoring) == 1);
+  const auto listening = fala::blockers_for(fala::Source::from_key(right), right, right, true, false);
+  CHECK(listening.count(fala::Blocker::accessibility) == 1);
   CHECK(listening.count(fala::Blocker::microphone) == 0);
-  const auto changed =
-      fala::blockers_for(fala::Source::from_key(fala::Key{9}), fala::Key{9}, right, true, true, true);
+  CHECK(listening.size() == 1);
+  const auto changed = fala::blockers_for(fala::Source::from_key(fala::Key{9}), fala::Key{9}, right, true, true);
   CHECK(changed.empty());
   const auto changed_quiet =
-      fala::blockers_for(fala::Source::from_key(fala::Key{9}), fala::Key{9}, right, true, true, false);
-  CHECK(changed_quiet.count(fala::Blocker::input_monitoring) == 1);
+      fala::blockers_for(fala::Source::from_key(fala::Key{9}), fala::Key{9}, right, false, true);
+  CHECK(changed_quiet.count(fala::Blocker::microphone) == 1);
+  CHECK(changed_quiet.size() == 1);
 }
 
 void check_models(const TempDir& temp) {

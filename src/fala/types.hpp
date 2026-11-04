@@ -97,7 +97,7 @@ struct AccentPhrase {
 };
 using Accent = std::variant<AccentQuiet, AccentState, AccentPhrase>;
 
-enum class Blocker { model, microphone, accessibility, input_monitoring };
+enum class Blocker { model, microphone, accessibility };
 
 struct GateClear {};
 struct GateBlocked {

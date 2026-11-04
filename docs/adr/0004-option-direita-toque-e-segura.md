@@ -15,3 +15,7 @@ A tomada começa e termina na Option direita. A mesma tecla aceita toque e segur
 - Distinguir a Option direita da esquerda pede monitoramento de entrada. Sem essa permissão, o atalho não começa a tomada. A tecla escolhida no lugar da Option direita usa a mesma permissão. Com ela concedida, essa tecla começa a tomada, em toque e em segura.
 - A Option esquerda continua sendo Option do sistema. Acentos e menus que usam essa tecla não mudam.
 - O controle do notch só faz toque. Não há como segurar aquele controle.
+
+## Revisão
+
+2026-11-04. O dono tirou o Monitoramento de entrada. A frase foi: pode remover a terceira linha, já que ela não é necessária. Nesta máquina, com a Acessibilidade concedida, a escuta do teclado já vale e o tap da Option direita é criado. O histórico acima fica. A permissão do atalho passa a ser a Acessibilidade.

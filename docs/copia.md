@@ -52,7 +52,7 @@ Começar
 
 primeiros passos
 
-Três permissões, uma tomada.
+Duas permissões, uma tomada.
 
 Para ouvir, colar no campo ativo e ler a Option direita.
 
@@ -62,23 +62,13 @@ para ouvir a tomada
 
 Acessibilidade
 
-para colar no campo ativo
+para colar e ler a Option direita
 
-Monitoramento de entrada
-
-para a Option direita
-
-0 de 3 concedidas
+0 de 2 concedidas
 
 Continuar
 
-Com duas já concedidas, a contagem é 2 de 3 concedidas. Continuar só habilita com 3 de 3.
-
-Quando o Fala! volta dos Ajustes e o Monitoramento de entrada ainda falta:
-
-O Monitoramento de entrada ainda é o da abertura.
-
-Abrir de novo
+Com uma já concedida, a contagem é 1 de 2 concedidas. Continuar só habilita com 2 de 2.
 
 ## Ouvindo
 
