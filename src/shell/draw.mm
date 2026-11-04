@@ -403,10 +403,15 @@ void FalaLock(NSRect box) {
   NSBezierPath* path = [NSBezierPath bezierPath];
   [path appendBezierPathWithRoundedRect:NSMakeRect(3.4, 7, 9.2, 6.4) xRadius:1.7 yRadius:1.7];
   [path moveToPoint:NSMakePoint(5.4, 7)];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(5.4, 5.2) toPoint:NSMakePoint(8, 2.6) radius:2.6];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(10.6, 5.2) toPoint:NSMakePoint(10.6, 7) radius:2.6];
+  [path lineToPoint:NSMakePoint(5.4, 5.2)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(8, 5.2)
+                                   radius:2.6
+                               startAngle:180
+                                 endAngle:0
+                                clockwise:NO];
+  [path lineToPoint:NSMakePoint(10.6, 7)];
   NSColor* ink = [NSColor colorWithSRGBRed:0xF3 / 255.0 green:0xEE / 255.0 blue:0xE4 / 255.0 alpha:0.66];
-  FalaStroke(scaled(path, box, 16, 10), ink, 1.5 * (10.0 / 16.0));
+  FalaStroke(scaled(path, box, 16, 10), ink, 1.35 * (10.0 / 16.0));
 }
 
 void FalaCopyIcon(NSRect box) {

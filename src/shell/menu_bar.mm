@@ -122,14 +122,15 @@ NSString* keyName(const fala::Picture& picture) {
   (void)dirtyRect;
   FalaPrepare(NSGraphicsContext.currentContext.CGContext);
   FalaFill(FalaRound(self.bounds, 11), fala_ui::Hex(0x1D2023, 0.94));
-  FalaFill(FalaRound(NSMakeRect(14, 12, 22, 22), 6), fala_ui::Cream());
+  FalaStroke(FalaRound(NSInsetRect(self.bounds, 0.5, 0.5), 10.5), [NSColor colorWithWhite:1 alpha:0.09], 1);
+  FalaFill(FalaRound(NSMakeRect(15, 16, 22, 22), 6), fala_ui::Cream());
   FalaDrawText(@"f", 23.59, 16.42, FalaFont(15, 400, YES, NO), fala_ui::Hex(0x1B1712), 21, 0);
   FalaDrawText(@"Fala!", 45, 12, FalaFont(13, 400, YES, NO), fala_ui::TitleInk(), 17, 0);
   FalaDrawText(phaseName(picture_), 45, 28.94, FalaFont(9.5, 400, NO, NO), creamAlpha(117.0 / 255.0), 11, 0);
   NSString* count = [NSString stringWithFormat:@"%zu de %d", picture_.tray_count, fala::kTetoClips];
   NSFont* countFont = FalaFont(9, 400, NO, YES);
   FalaDrawText(count, 215.08, 21.92, countFont, creamAlpha(102.0 / 255.0), 11, 0);
-  FalaFillRect(NSMakeRect(12, 52, 240, 1), [NSColor colorWithWhite:1 alpha:0.09]);
+  FalaFillRect(NSMakeRect(12, 53, 240, 1), [NSColor colorWithWhite:1 alpha:0.09]);
   listenOff_ = std::holds_alternative<fala::CardListening>(picture_.card) ||
                std::holds_alternative<fala::CardWriting>(picture_.card);
   NSString* listen = @"Ouvir";
@@ -156,7 +157,7 @@ NSString* keyName(const fala::Picture& picture) {
                creamAlpha(pasteOff_ ? itemAlpha * 0.38 : itemAlpha), 15, 0);
   FalaDrawText(@"Abrir bandeja", 15, 120.86, FalaFont(12, 400, NO, NO), creamAlpha(itemAlpha), 15, 0);
   FalaDrawText(count, 215.08, 122.86, countFont, creamAlpha(102.0 / 255.0), 11, 0);
-  FalaFillRect(NSMakeRect(12, 148, 240, 1), [NSColor colorWithWhite:1 alpha:0.09]);
+  FalaFillRect(NSMakeRect(12, 146, 240, 1), [NSColor colorWithWhite:1 alpha:0.09]);
   FalaDrawText(@"24 h de prazo · sem conta", 15, 157.86, FalaFont(8.5, 400, NO, NO), creamAlpha(82.0 / 255.0), 10, 0);
   FalaDrawText(keyName(picture_), 209.92, 157.86, FalaFont(8.5, 400, NO, NO), creamAlpha(82.0 / 255.0), 10, 0);
   listenHit_ = NSMakeRect(6, 58, 252, 28);
@@ -283,8 +284,9 @@ NSString* keyName(const fala::Picture& picture) {
   fio.lineWidth = 1;
   [[NSColor colorWithCalibratedWhite:1 alpha:0.12] setStroke];
   [fio stroke];
-  FalaFill(FalaRound(NSMakeRect(30, 30, 5, 5), 2.5), fala_ui::Ember());
-  FalaDrawText(@"f", 17.31, 3.5, FalaFont(23, 400, YES, NO), fala_ui::Hex(0xF6F0E4), 32, 0);
+  [fala_ui::Ember() setFill];
+  [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(NSMakeRect(30, 30, 5, 5), -0.05, -0.05)] fill];
+  FalaDrawText(@"f", 19.31, 2.5, FalaFont(23, 400, YES, NO), fala_ui::Hex(0xF6F0E4), 32, 0);
 }
 
 @end

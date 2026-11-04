@@ -75,7 +75,7 @@ TrayMetrics metrics(NSUInteger rows, fala::TrayNotice notice) {
     contentEnd = headBottom + 9 + static_cast<CGFloat>(rows) * 54.5;
   }
   out.barY = contentEnd + 13 + toastExtra(notice);
-  out.fineY = out.barY + 46 + 10;
+  out.fineY = out.barY + 40 + 10;
   out.height = std::lround(out.fineY + 11 + 17 + 1);
   return out;
 }
@@ -218,12 +218,12 @@ struct RowHit {
 }
 
 - (void)drawShortcut:(CGFloat)barY {
-  const NSRect bar = NSMakeRect(22, barY, NSWidth(self.bounds) - 44, 46);
+  const NSRect bar = NSMakeRect(22, barY, NSWidth(self.bounds) - 44, 40);
   FalaFill(FalaRound(bar, 9), fala_ui::ShortcutBar());
   FalaStroke(FalaRound(NSInsetRect(bar, 0.5, 0.5), 8.5), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.06],
              1);
   NSFont* labelFont = FalaFont(11, 400, NO, NO);
-  FalaDrawText(@"Atalho", 34, barY + 16, labelFont, fala_ui::ChipInk(), 13, 0);
+  FalaDrawText(@"Atalho", 34, barY + 13.49, labelFont, fala_ui::ChipInk(), 13, 0);
   NSString* name = FalaKeyName(tray_.shortcut.value);
   if ([name isEqualToString:@"Option direita"]) {
     name = @"⌥ direita";
@@ -232,11 +232,11 @@ struct RowHit {
   }
   NSFont* keyFont = FalaFont(9.5, 400, NO, NO);
   const CGFloat keyW = std::max(26.0, std::ceil(FalaMeasure(name, keyFont, 0).width + 12));
-  shortcut_ = NSMakeRect(77.3, barY + 12.5, keyW, 20);
+  shortcut_ = NSMakeRect(77.3, barY + 9.49, keyW, 20);
   FalaFill(FalaRound(shortcut_, 4), fala_ui::Keycap());
   FalaStroke(FalaRound(NSInsetRect(shortcut_, 0.5, 0.5), 3.5),
              [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.14], 1);
-  FalaDrawText(name, 83.3, barY + 17.5, keyFont, fala_ui::KeyInk(), 11, 0);
+  FalaDrawText(name, 83.3, barY + 14.49, keyFont, fala_ui::KeyInk(), 11, 0);
 }
 
 - (void)mouseDown:(NSEvent*)event {

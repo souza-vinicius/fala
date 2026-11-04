@@ -285,7 +285,11 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     scale = 1 - amount * 0.22;
   }
   NSColor* color = muted ? alpha(fala_ui::Cream(), 0.34) : fala_ui::Ember();
-  dot(NSMakeRect(20, 38 + [self dy], 6, 6), color, opacity, scale);
+  NSRect mark = NSMakeRect(20, 38 + [self dy], 6, 6);
+  if (!muted) {
+    mark = NSInsetRect(mark, -0.05, -0.05);
+  }
+  dot(mark, color, opacity, scale);
 }
 
 - (void)drawTitle:(NSString*)title x:(CGFloat)x {
@@ -355,7 +359,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (void)drawTyping {
-  const CGFloat y = 41.5 + [self dy];
+  const CGFloat y = 42 + [self dy];
   const CGFloat x0 = NSWidth(self.bounds) - 20 - 18;
   for (int index = 0; index < 3; ++index) {
     CGFloat opacity = 1;
@@ -559,7 +563,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (void)drawMark:(NSString*)mark at:(NSPoint)origin {
-  const NSRect badge = NSMakeRect(origin.x - 8, origin.y - 6, 21, 21);
+  const NSRect badge = NSMakeRect(64, 99, 21, 21);
   [fala_ui::Ember() setFill];
   [[NSBezierPath bezierPathWithOvalInRect:badge] fill];
   FalaStroke([NSBezierPath bezierPathWithOvalInRect:NSInsetRect(badge, 1, 1)], fala_ui::Paper(), 2);
@@ -790,7 +794,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
       opacity = 1 - amount * 0.55;
       scale = 1 - amount * 0.22;
     }
-    dot(NSMakeRect(13, 16, 6, 6), fala_ui::Ember(), opacity, scale);
+    dot(NSInsetRect(NSMakeRect(13, 16, 6, 6), -0.05, -0.05), fala_ui::Ember(), opacity, scale);
   }
   if (writing) {
     [self drawHudTyping];
@@ -806,7 +810,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
              std::holds_alternative<fala::NoticeDiscarded>(idle->notice)) {
     dot(NSMakeRect(13, 16, 6, 6), alpha(fala_ui::Cream(), 0.34), 1, 1);
   } else if (std::holds_alternative<fala::NoticePassword>(idle->notice)) {
-    FalaLock(NSMakeRect(13, 10.5, 16, 16));
+    FalaLock(NSMakeRect(13, 11, 16, 16));
   }
 }
 
@@ -859,8 +863,8 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
       meta = @"até 30 s";
     }
     line = @"Fale a sua tomada.";
-    const NSRect track = NSMakeRect(13, 52, 212, 2);
-    FalaFill(FalaRound(track, 1), [fala_ui::Cream() colorWithAlphaComponent:0.16]);
+    const NSRect track = NSMakeRect(13, 53, 212, 2);
+    FalaFill(FalaRound(track, 1), [NSColor colorWithWhite:1 alpha:0.10]);
     NSRect fill = track;
     fill.size.width *= std::clamp(listening->heard, 0.0, 1.0);
     if (fill.size.width > 0.5) {
