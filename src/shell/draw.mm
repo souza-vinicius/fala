@@ -7,19 +7,8 @@
 #include <cmath>
 
 NSFont* FalaFont(CGFloat size, CGFloat cssWeight, BOOL serif, BOOL tabular) {
-  CGFloat weight = NSFontWeightRegular;
-  if (cssWeight >= 700) {
-    weight = NSFontWeightBold;
-  } else if (cssWeight >= 600) {
-    const CGFloat span = NSFontWeightBold - NSFontWeightSemibold;
-    weight = NSFontWeightSemibold + span * ((cssWeight - 600) / 100.0);
-  } else if (cssWeight >= 500) {
-    const CGFloat span = NSFontWeightSemibold - NSFontWeightMedium;
-    weight = NSFontWeightMedium + span * ((cssWeight - 500) / 100.0);
-  } else if (cssWeight > 400) {
-    weight = NSFontWeightRegular + (NSFontWeightMedium - NSFontWeightRegular) * ((cssWeight - 400) / 100.0);
-  }
-  NSFont* font = [NSFont systemFontOfSize:size weight:weight];
+  // O peso do CSS é o eixo wght. systemFontOfSize:weight: cai num peso nomeado (650 vira Bold).
+  NSFont* font = [NSFont systemFontOfSize:size];
   if (serif) {
     NSFontDescriptor* designed = [font.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignSerif];
     if (designed != nil) {
@@ -28,6 +17,13 @@ NSFont* FalaFont(CGFloat size, CGFloat cssWeight, BOOL serif, BOOL tabular) {
         font = next;
       }
     }
+  }
+  NSFontDescriptor* varied = [font.fontDescriptor fontDescriptorByAddingAttributes:@{
+    NSFontVariationAttribute : @{@(0x77676874) : @(cssWeight)},
+  }];
+  NSFont* exact = [NSFont fontWithDescriptor:varied size:size];
+  if (exact != nil) {
+    font = exact;
   }
   if (tabular) {
     NSFontDescriptor* described = [font.fontDescriptor fontDescriptorByAddingAttributes:@{

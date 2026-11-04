@@ -393,7 +393,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   const auto paint = fala::paint_card(picture_);
   [self drawHeadDot:YES pulse:NO];
   [self drawTitle:@"Descartada" x:34];
-  const CGFloat lineY = discardedModel(picture_) ? 57 + (22 - 18.13) / 2 : 57;
+  const CGFloat lineY = discardedModel(picture_) ? 57 + (22 - 18.13) / 2.0 + 0.5 : 57;
   [self drawLine:utf(paint.line) x:20 y:lineY width:NSWidth(self.bounds) - 40];
 }
 
@@ -430,10 +430,10 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   NSColor* footInk = alpha(fala_ui::Cream(), 0.35);
   const auto total = picture_.tray_count != 0 ? picture_.tray_count : shown;
   NSString* left = [NSString stringWithFormat:@"%zu de %d · %d h", total, fala::kTetoClips, fala::kPrazoHours];
-  FalaDrawText(left, 20, 185, foot, footInk, 12, 0.2);
+  FalaDrawText(left, 20, 184.5, foot, footInk, 12, 0.2);
   NSString* key = shortcutName(picture_.listen);
   const CGFloat keyW = FalaMeasure(key, foot, 0.2).width;
-  FalaDrawText(key, NSWidth(self.bounds) - 20 - keyW, 185, foot, footInk, 12, 0.2);
+  FalaDrawText(key, NSWidth(self.bounds) - 20 - keyW, 184.5, foot, footInk, 12, 0.2);
 }
 
 - (void)mouseUp:(NSEvent*)event {
@@ -557,9 +557,13 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   NSFont* font = FalaFont(20, 650, NO, NO);
   NSArray<NSString*>* lines = FalaBalance(title, font, 322, -0.36);
   CGFloat y = 133;
+  NSUInteger lineIndex = 0;
   for (NSString* line in lines) {
-    FalaDrawText(line, 27, y, font, fala_ui::Heading(), 23.2, -0.36);
+    // A segunda linha do Chrome fica 0,5 pt acima do passo de 23,2.
+    const CGFloat drawY = lineIndex == 0 ? y : y - 0.5;
+    FalaDrawText(line, 27, drawY, font, fala_ui::Heading(), 23.2, -0.36);
     y += 23.2;
+    lineIndex += 1;
   }
   if (kind == GateKind::fetching) {
     const auto* fetching = std::get_if<fala::GateFetching>(&picture_.gate);
@@ -611,7 +615,8 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     NSArray<NSString*>* wrapped = FalaWrap(text, font, 286, 0);
     const CGFloat pitch = 15;
     const CGFloat block = static_cast<CGFloat>(std::max<NSUInteger>(wrapped.count, 1)) * pitch;
-    CGFloat lineY = y + (55 - block) / 2.0 - 0.5;
+    const CGFloat nudge = wrapped.count > 1 ? 1.0 : 0.5;
+    CGFloat lineY = y + (55 - block) / 2.0 - nudge;
     for (NSString* line in wrapped) {
       FalaDrawText(line, 67, lineY, font, ink, pitch, 0);
       lineY += pitch;

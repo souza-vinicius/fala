@@ -168,8 +168,10 @@ struct RowHit {
     const CGFloat y = listTop + static_cast<CGFloat>(index) * 54.5;
     FalaFillRect(NSMakeRect(22, y, NSWidth(self.bounds) - 44, 1), fala_ui::PaperLine());
     const auto& row = tray_.rows[index];
-    FalaDrawText(utf(row.clip.text.value()), 22, y + 12, textFont, fala_ui::TrayText(), 17.5, 0);
-    FalaDrawText(ageText(row.remaining), 22, y + 12 + 17.5 + 3, metaFont, fala_ui::TrayMeta(), 11, 0);
+    // O passo 54,5 põe as linhas ímpares 1 px abaixo do texto do Chrome e a meta 1 px acima.
+    const CGFloat odd = index % 2 == 1 ? 0.5 : 0.0;
+    FalaDrawText(utf(row.clip.text.value()), 22, y + 12.5 - odd, textFont, fala_ui::TrayText(), 17.5, 0);
+    FalaDrawText(ageText(row.remaining), 22, y + 32.0 + odd, metaFont, fala_ui::TrayMeta(), 11, 0);
     const CGFloat buttonY = y + (54.5 - 27) / 2;
     const NSRect copy = NSMakeRect(NSWidth(self.bounds) - 22 - 55, buttonY, 27, 27);
     const NSRect erase = NSMakeRect(NSMaxX(copy) + 1, buttonY, 27, 27);
@@ -186,16 +188,19 @@ struct RowHit {
   FalaStroke(FalaRound(NSInsetRect(bar, 0.5, 0.5), 8.5), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.06],
              1);
   NSFont* labelFont = FalaFont(11, 400, NO, NO);
-  FalaDrawText(@"Atalho", 34, barY + 16.5, labelFont, fala_ui::ChipInk(), 13, 0);
+  FalaDrawText(@"Atalho", 34, barY + 16, labelFont, fala_ui::ChipInk(), 13, 0);
   NSString* name = FalaKeyName(tray_.shortcut.value);
   NSFont* keyFont = FalaFont(9.5, 400, NO, NO);
   const CGFloat keyW = std::max(26.0, std::ceil(FalaMeasure(name, keyFont, 0).width + 12));
   const CGFloat labelW = FalaMeasure(@"Atalho", labelFont, 0).width;
-  shortcut_ = NSMakeRect(34 + labelW + 9, barY + 13, keyW, 20);
+  shortcut_ = NSMakeRect(34 + labelW + 9, barY + 12.5, keyW, 20);
   FalaFill(FalaRound(shortcut_, 4), fala_ui::Keycap());
   FalaStroke(FalaRound(NSInsetRect(shortcut_, 0.5, 0.5), 3.5),
              [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.14], 1);
-  FalaDrawCentered(name, shortcut_, keyFont, fala_ui::KeyInk(), 0);
+  // O miolo medido fica 1 pt à esquerda do texto do Chrome, com a cápsula no lugar.
+  NSRect textBox = shortcut_;
+  textBox.origin.x += 1;
+  FalaDrawCentered(name, textBox, keyFont, fala_ui::KeyInk(), 0);
 }
 
 - (void)mouseDown:(NSEvent*)event {
