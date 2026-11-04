@@ -15,6 +15,16 @@ std::optional<PlainText> accept_plain(std::string text);
 int eta_minutes(std::chrono::milliseconds since_start, std::chrono::milliseconds sample, std::uint64_t gained,
                 std::uint64_t left);
 
+struct FieldRect {
+  double x = 0;
+  double y = 0;
+  double width = 0;
+  double height = 0;
+};
+
+// Opacidade do realce, de 0,22 a zero em 1,9 s, com o ease-out do protótipo.
+double insertion_flash_alpha(double seconds);
+
 class Speech {
  public:
   virtual ~Speech() = default;
@@ -42,6 +52,11 @@ class Field {
   virtual Capture capture() = 0;
   virtual Still still(FieldToken token) = 0;
   virtual WriteOutcome write_and_read_back(FieldToken token, const PlainText& text) = 0;
+  // Antes da cola por empréstimo: guarda o trecho que o texto vai ocupar.
+  virtual void prepare_insertion(FieldToken token, const PlainText& text) { (void)token; (void)text; }
+  // Depois da cola. entered falso apaga o retângulo.
+  virtual void finish_insertion(bool entered) { (void)entered; }
+  virtual std::optional<FieldRect> inserted_bounds() const { return std::nullopt; }
 };
 
 class Pasteboard {

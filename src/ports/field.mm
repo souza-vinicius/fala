@@ -1,10 +1,12 @@
 #import "ports/field.hpp"
 
+#import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <Foundation/Foundation.h>
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <unordered_map>
 
 namespace fala {
@@ -46,6 +48,53 @@ bool password_field(AXUIElementRef element) {
     CFRelease(subrole);
   }
   return secure;
+}
+
+std::optional<FieldRect> bounds_for(AXUIElementRef element, CFRange range) {
+  AXValueRef range_value = AXValueCreate(kAXValueTypeCFRange, &range);
+  if (range_value == nullptr) {
+    return std::nullopt;
+  }
+  CFTypeRef raw = nullptr;
+  const AXError error =
+      AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute, range_value, &raw);
+  CFRelease(range_value);
+  if (error != kAXErrorSuccess || raw == nullptr) {
+    if (raw != nullptr) {
+      CFRelease(raw);
+    }
+    return std::nullopt;
+  }
+  CGRect ax{};
+  const bool got = CFGetTypeID(raw) == AXValueGetTypeID() && AXValueGetValue((AXValueRef)raw, kAXValueTypeCGRect, &ax);
+  CFRelease(raw);
+  if (!got || ax.size.width <= 0 || ax.size.height <= 0) {
+    return std::nullopt;
+  }
+  CGFloat primary_top = 0;
+  BOOL found = NO;
+  for (NSScreen* screen in NSScreen.screens) {
+    if (NSMinX(screen.frame) == 0 && NSMinY(screen.frame) == 0) {
+      primary_top = NSMaxY(screen.frame);
+      found = YES;
+      break;
+    }
+  }
+  if (!found) {
+    for (NSScreen* screen in NSScreen.screens) {
+      primary_top = std::max(primary_top, NSMaxY(screen.frame));
+    }
+  }
+  FieldRect rect;
+  rect.x = ax.origin.x;
+  rect.y = primary_top - ax.origin.y - ax.size.height;
+  rect.width = ax.size.width;
+  rect.height = ax.size.height;
+  return rect;
+}
+
+NSString* piece_of(const PlainText& text) {
+  return [[NSString alloc] initWithBytes:text.value().data() length:text.value().size() encoding:NSUTF8StringEncoding];
 }
 
 }  // namespace
@@ -96,7 +145,54 @@ Still AxField::still(FieldToken token) {
   return same ? Still::here : Still::moved;
 }
 
+void AxField::prepare_insertion(FieldToken token, const PlainText& text) {
+  inserted_.reset();
+  pending_ = {};
+  auto found = held_->elements.find(token.value);
+  if (found == held_->elements.end() || found->second == nullptr) {
+    return;
+  }
+  NSString* piece = piece_of(text);
+  if (piece == nil || piece.length == 0) {
+    return;
+  }
+  CFTypeRef range_ref = nullptr;
+  if (AXUIElementCopyAttributeValue(found->second, kAXSelectedTextRangeAttribute, &range_ref) != kAXErrorSuccess ||
+      range_ref == nullptr) {
+    return;
+  }
+  CFRange range{};
+  const bool got_range = AXValueGetValue((AXValueRef)range_ref, kAXValueTypeCFRange, &range);
+  CFRelease(range_ref);
+  if (!got_range || range.location < 0) {
+    return;
+  }
+  pending_.token = token.value;
+  pending_.location = range.location;
+  pending_.length = static_cast<long>(piece.length);
+  pending_.armed = true;
+}
+
+void AxField::finish_insertion(bool entered) {
+  if (!entered || !pending_.armed) {
+    inserted_.reset();
+    pending_ = {};
+    return;
+  }
+  auto found = held_->elements.find(pending_.token);
+  const CFRange range{pending_.location, pending_.length};
+  pending_ = {};
+  if (found == held_->elements.end() || found->second == nullptr) {
+    inserted_.reset();
+    return;
+  }
+  inserted_ = bounds_for(found->second, range);
+}
+
+std::optional<FieldRect> AxField::inserted_bounds() const { return inserted_; }
+
 WriteOutcome AxField::write_and_read_back(FieldToken token, const PlainText& text) {
+  inserted_.reset();
   auto found = held_->elements.find(token.value);
   if (found == held_->elements.end() || found->second == nullptr) {
     return WriteOutcome::focus_moved;
@@ -190,6 +286,7 @@ WriteOutcome AxField::write_and_read_back(FieldToken token, const PlainText& tex
   if (![confirm isEqualToString:next]) {
     return WriteOutcome::uncertain;
   }
+  inserted_ = bounds_for(element, CFRange{range.location, static_cast<CFIndex>(piece.length)});
   return WriteOutcome::confirmed;
 }
 

@@ -11,6 +11,7 @@
 #include "ports/machine.hpp"
 #include "ports/pasteboard.hpp"
 #include "shell/card_view.h"
+#include "shell/draw.h"
 #include "shell/menu_bar.h"
 #include "shell/tokens.h"
 #include "shell/tray_window.h"
@@ -197,6 +198,39 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 
 @end
 
+@interface FalaFlashPanel : NSPanel
+@end
+
+@implementation FalaFlashPanel
+
+- (BOOL)canBecomeKeyWindow {
+  return NO;
+}
+
+- (BOOL)canBecomeMainWindow {
+  return NO;
+}
+
+@end
+
+@interface FalaFlashView : NSView
+@property(nonatomic) CGFloat cover;
+@end
+
+@implementation FalaFlashView
+
+- (BOOL)isFlipped {
+  return YES;
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+  (void)dirtyRect;
+  NSColor* ink = [NSColor colorWithSRGBRed:237.0 / 255.0 green:106.0 / 255.0 blue:67.0 / 255.0 alpha:self.cover];
+  FalaFill(FalaRound(self.bounds, 2), ink);
+}
+
+@end
+
 @interface FalaApp : NSObject <NSApplicationDelegate>
 @end
 
@@ -219,6 +253,11 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   NSPanel* menuPanel;
   FalaMenuPanelView* menuFace;
   BOOL menuOpen;
+  NSPanel* flashPanel;
+  FalaFlashView* flash;
+  NSTimer* flashTimer;
+  NSTimeInterval flashBegan;
+  std::uint64_t flashedClip;
   std::set<fala::Key> listen;
   CGEventFlags lastFlags;
   BOOL menuBar;
@@ -285,6 +324,64 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
   if (bandeja != nil && bandeja.visible) {
     [self fillBandeja];
+  }
+  [self flashDelivered:picture];
+}
+
+- (void)flashDelivered:(const fala::Picture&)picture {
+  const auto* idle = std::get_if<fala::CardIdle>(&picture.card);
+  if (idle == nullptr) {
+    return;
+  }
+  const auto* delivered = std::get_if<fala::NoticeDelivered>(&idle->notice);
+  if (delivered == nullptr || machine == nullptr) {
+    return;
+  }
+  if (flashedClip == delivered->clip) {
+    return;
+  }
+  const auto bounds = machine->field.inserted_bounds();
+  if (!bounds.has_value() || bounds->width <= 0 || bounds->height <= 0) {
+    return;
+  }
+  flashedClip = delivered->clip;
+  if (flashPanel == nil) {
+    flash = [[FalaFlashView alloc] initWithFrame:NSZeroRect];
+    flashPanel = [[FalaFlashPanel alloc] initWithContentRect:NSZeroRect
+                                                   styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                                     backing:NSBackingStoreBuffered
+                                                       defer:NO];
+    flashPanel.opaque = NO;
+    flashPanel.backgroundColor = NSColor.clearColor;
+    flashPanel.hasShadow = NO;
+    flashPanel.level = NSStatusWindowLevel;
+    flashPanel.hidesOnDeactivate = NO;
+    flashPanel.ignoresMouseEvents = YES;
+    flashPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    flashPanel.contentView = flash;
+  }
+  flash.frame = NSMakeRect(0, 0, bounds->width, bounds->height);
+  [flashPanel setFrame:NSMakeRect(bounds->x, bounds->y, bounds->width, bounds->height) display:NO];
+  flashBegan = NSDate.timeIntervalSinceReferenceDate;
+  flash.cover = static_cast<CGFloat>(fala::insertion_flash_alpha(0));
+  [flash setNeedsDisplay:YES];
+  [flashPanel orderFrontRegardless];
+  [flashTimer invalidate];
+  flashTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 60.0
+                                                target:self
+                                              selector:@selector(tickFlash)
+                                              userInfo:nil
+                                               repeats:YES];
+}
+
+- (void)tickFlash {
+  const double elapsed = NSDate.timeIntervalSinceReferenceDate - flashBegan;
+  flash.cover = static_cast<CGFloat>(fala::insertion_flash_alpha(elapsed));
+  [flash setNeedsDisplay:YES];
+  if (elapsed >= 1.9) {
+    [flashTimer invalidate];
+    flashTimer = nil;
+    [flashPanel orderOut:nil];
   }
 }
 

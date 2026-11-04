@@ -117,7 +117,11 @@ class FakeField : public fala::Field {
   int captures = 0;
   int writes = 0;
   int stills = 0;
+  int prepares = 0;
+  int finishes = 0;
+  bool last_entered = false;
   bool fail_write = false;
+  std::optional<fala::FieldRect> bounds;
 
   fala::Capture capture() override {
     ++captures;
@@ -137,11 +141,32 @@ class FakeField : public fala::Field {
 
   fala::WriteOutcome write_and_read_back(fala::FieldToken, const fala::PlainText&) override {
     ++writes;
+    bounds.reset();
     if (fail_write) {
       throw std::runtime_error("escrita");
     }
+    if (write_result == fala::WriteOutcome::confirmed) {
+      bounds = fala::FieldRect{1, 2, 80, 18};
+    }
     return write_result;
   }
+
+  void prepare_insertion(fala::FieldToken, const fala::PlainText&) override {
+    ++prepares;
+    bounds.reset();
+  }
+
+  void finish_insertion(bool entered) override {
+    ++finishes;
+    last_entered = entered;
+    if (entered) {
+      bounds = fala::FieldRect{4, 5, 90, 16};
+    } else {
+      bounds.reset();
+    }
+  }
+
+  std::optional<fala::FieldRect> inserted_bounds() const override { return bounds; }
 };
 
 class FakePasteboard : public fala::Pasteboard {
@@ -352,6 +377,58 @@ void check_delivered() {
   CHECK(std::string(fala::paint_notch(done).line).find("Colar") == std::string::npos);
   CHECK(std::string(fala::paint_notch(done).line).find("iCloud") == std::string::npos);
   CHECK(std::string(fala::paint_notch(done).line).find("ditado") == std::string::npos);
+}
+
+void check_highlight() {
+  CHECK(std::abs(fala::insertion_flash_alpha(0) - 0.22) < 0.0001);
+  CHECK(std::abs(fala::insertion_flash_alpha(0.55 * 1.9) - 0.12) < 0.0001);
+  CHECK(fala::insertion_flash_alpha(1.9) == 0);
+  CHECK(fala::insertion_flash_alpha(2) == 0);
+  const double early = fala::insertion_flash_alpha(0.55 * 1.9 * 0.5);
+  CHECK(early < 0.17);
+  CHECK(early > 0.12);
+  {
+    Harness harness;
+    auto done = toque(harness, kT0);
+    CHECK(std::holds_alternative<fala::NoticeDelivered>(std::get<fala::CardIdle>(done.card).notice));
+    CHECK(harness.field.prepares == 0);
+    CHECK(harness.field.finishes == 0);
+    const auto bounds = harness.field.inserted_bounds();
+    CHECK(bounds.has_value());
+    CHECK(bounds->width == 80);
+  }
+  {
+    Harness harness;
+    harness.field.read_back = fala::ReadBack::impossible;
+    harness.pasteboard.borrow_result = fala::BorrowOutcome::restored;
+    auto done = toque(harness, kT0);
+    CHECK(std::holds_alternative<fala::NoticeDelivered>(std::get<fala::CardIdle>(done.card).notice));
+    CHECK(harness.field.prepares == 1);
+    CHECK(harness.field.finishes == 1);
+    CHECK(harness.field.last_entered);
+    const auto bounds = harness.field.inserted_bounds();
+    CHECK(bounds.has_value());
+    CHECK(bounds->x == 4);
+  }
+  {
+    Harness harness;
+    harness.field.read_back = fala::ReadBack::impossible;
+    harness.pasteboard.borrow_result = fala::BorrowOutcome::unrestorable;
+    auto done = toque(harness, kT0);
+    CHECK(std::holds_alternative<fala::NoticeHeld>(std::get<fala::CardIdle>(done.card).notice));
+    CHECK(harness.field.prepares == 1);
+    CHECK(harness.field.finishes == 1);
+    CHECK(!harness.field.last_entered);
+    CHECK(!harness.field.inserted_bounds().has_value());
+  }
+  {
+    Harness harness;
+    harness.field.write_result = fala::WriteOutcome::failed;
+    auto done = toque(harness, kT0);
+    CHECK(std::holds_alternative<fala::NoticeHeld>(std::get<fala::CardIdle>(done.card).notice));
+    CHECK(harness.field.finishes == 1);
+    CHECK(!harness.field.inserted_bounds().has_value());
+  }
 }
 
 void check_held() {
@@ -1043,6 +1120,7 @@ int main() {
     check_model_progress();
     check_permissions_recheck();
     check_delivered();
+    check_highlight();
     check_held();
     check_discarded();
     check_closed_paths(fala::Limits{});

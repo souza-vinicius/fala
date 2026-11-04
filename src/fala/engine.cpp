@@ -557,17 +557,19 @@ Engine::CommitEnd Engine::commit(const PlainText& text, const Aim& aim) {
   const auto& field = std::get<AimField>(aim);
   if (field.read_back == ReadBack::impossible) {
     if (deps_.field->still(field.token) == Still::moved) {
+      deps_.field->finish_insertion(false);
       return CommitEnd::held;
     }
+    deps_.field->prepare_insertion(field.token, text);
     const auto borrowed = deps_.pasteboard->borrow(text);
-    if (borrowed == BorrowOutcome::restored || borrowed == BorrowOutcome::person_copied) {
-      return CommitEnd::delivered;
-    }
-    return CommitEnd::held;
+    const bool entered = borrowed == BorrowOutcome::restored || borrowed == BorrowOutcome::person_copied;
+    deps_.field->finish_insertion(entered);
+    return entered ? CommitEnd::delivered : CommitEnd::held;
   }
   if (deps_.field->write_and_read_back(field.token, text) == WriteOutcome::confirmed) {
     return CommitEnd::delivered;
   }
+  deps_.field->finish_insertion(false);
   return CommitEnd::held;
 }
 
