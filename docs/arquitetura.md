@@ -95,7 +95,7 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 | Conteúdo da área de transferência | `Pasteboard` | `borrow` na entrega e na cola. `replace` na cópia da janela. Guardada não chama. |
 | Fala que entra, texto que sai, arquivo e residência | `Speech` | A tomada chama `transcribe`. A porta real carrega o modelo uma vez, no processo, quando o app abre. |
 | O arquivo do modelo e o download | `Models` | `Gate.pull` começa. Sem arquivo completo, não há tomada. |
-| Fatos das permissões | `Permissions` | Só `blockers` lê. |
+| Fatos das permissões | `Permissions` | O domínio só lê `missing`. O shell pede pela porta quando a pessoa clica na linha. |
 | Os números | `Limits`, privado | Constantes de prazo, teto, cartão, contagem, teto da escuta e limiar de segura. O PRD é onde a pessoa lê. A conferência falha se divergirem. Não é porta. |
 | Despertar do relógio | `Clock` | Chama o mesmo `advance` de todo método público. |
 

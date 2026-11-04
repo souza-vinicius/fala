@@ -9,6 +9,10 @@ std::set<Blocker> blockers_for(Source source, Key shortcut, Key right_option, bo
 
 Key right_option_key();
 
+void request_microphone();
+void request_accessibility();
+void request_input_monitoring();
+
 class SystemPermissions : public Permissions {
  public:
   explicit SystemPermissions(Key right_option);

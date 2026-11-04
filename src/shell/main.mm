@@ -1,4 +1,3 @@
-#import <AVFoundation/AVFoundation.h>
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -7,6 +6,7 @@
 
 #include "fala/root.hpp"
 #include "ports/disk.hpp"
+#include "ports/permissions.hpp"
 #include "ports/machine.hpp"
 #include "ports/pasteboard.hpp"
 #include "shell/card_view.h"
@@ -251,22 +251,17 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   [self attempt:^fala::Picture { return surfaces.gate().pull(); }];
 }
 
-- (void)openPane:(NSString*)anchor {
-  NSString* url = [@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:anchor];
-  [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:url]];
-}
-
 - (void)openBlocker:(NSString*)line {
   if ([line containsString:@"microfone"]) {
-    [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL){}];
+    fala::request_microphone();
     return;
   }
   if ([line containsString:@"acessibilidade"]) {
-    [self openPane:@"Privacy_Accessibility"];
+    fala::request_accessibility();
     return;
   }
   if ([line containsString:@"monitoramento"]) {
-    [self openPane:@"Privacy_ListenEvent"];
+    fala::request_input_monitoring();
   }
 }
 
