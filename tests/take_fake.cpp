@@ -75,6 +75,9 @@ class FakeSpeech : public fala::Speech {
 
   void abandon(fala::Cancel) override { ++abandons; }
 
+  int preloads = 0;
+  void preload() override { ++preloads; }
+
   fala::PlainText make(std::string value) {
     auto text_out = plain(std::move(value));
     if (!text_out) {
@@ -160,10 +163,22 @@ class FakeModels : public fala::Models {
   bool is_ready = true;
   fala::FetchStart fetch_result = fala::FetchStart::started;
   fala::ModelProgress prog{fala::ModelProgressKind::ready, 1};
+  int fetches = 0;
+  std::function<void()> changed;
 
   bool ready() override { return is_ready; }
-  fala::FetchStart fetch() override { return fetch_result; }
+  fala::FetchStart fetch() override {
+    ++fetches;
+    return fetch_result;
+  }
   fala::ModelProgress progress() override { return prog; }
+  void watch(std::function<void()> next) override { changed = std::move(next); }
+
+  void notify() {
+    if (changed) {
+      changed();
+    }
+  }
 };
 
 class FakePermissions : public fala::Permissions {
@@ -838,11 +853,114 @@ void check_permissions_recheck() {
   CHECK(!line_has(download, "monitoramento"));
 }
 
+double fetching_fraction(const fala::Picture& picture) {
+  const auto* fetching = std::get_if<fala::GateFetching>(&picture.gate);
+  if (fetching == nullptr) {
+    return -1;
+  }
+  return fetching->fraction;
+}
+
+void check_model_progress() {
+  {
+    Harness harness;
+    harness.models.prog = {fala::ModelProgressKind::fetching, 0};
+    auto started = harness.gate().pull();
+    CHECK(std::holds_alternative<fala::GateFetching>(started.gate));
+    CHECK(fetching_fraction(started) == 0);
+    CHECK(harness.models.fetches == 1);
+
+    harness.models.prog.fraction = 0.2;
+    harness.models.notify();
+    CHECK(fetching_fraction(harness.painted) == 0.2);
+    harness.models.prog.fraction = 0.5;
+    harness.models.notify();
+    CHECK(fetching_fraction(harness.painted) == 0.5);
+    harness.models.prog.fraction = 0.4;
+    harness.models.notify();
+    CHECK(fetching_fraction(harness.painted) == 0.5);
+
+    harness.models.prog.kind = fala::ModelProgressKind::ready;
+    harness.models.prog.fraction = 1;
+    harness.models.notify();
+    CHECK(std::holds_alternative<fala::GateClear>(harness.painted.gate));
+    CHECK(std::holds_alternative<fala::CardIdle>(harness.painted.card));
+    CHECK(harness.speech.preloads == 1);
+    harness.models.notify();
+    CHECK(harness.speech.preloads == 1);
+    CHECK(std::holds_alternative<fala::GateClear>(harness.painted.gate));
+  }
+  {
+    Harness harness;
+    harness.permissions.blockers = {fala::Blocker::microphone};
+    harness.models.prog = {fala::ModelProgressKind::fetching, 0};
+    CHECK(std::holds_alternative<fala::GateFetching>(harness.gate().pull().gate));
+    harness.models.prog.kind = fala::ModelProgressKind::ready;
+    harness.models.prog.fraction = 1;
+    harness.models.notify();
+    const auto* blocked = std::get_if<fala::GateBlocked>(&harness.painted.gate);
+    CHECK(blocked != nullptr);
+    CHECK(blocked != nullptr && blocked->missing.count(fala::Blocker::microphone) == 1);
+    CHECK(blocked != nullptr && blocked->missing.size() == 1);
+    const auto copy = fala::paint_gate(harness.painted.gate);
+    CHECK(copy.lines.size() == 1);
+    CHECK(std::string(copy.lines[0]) == "O microfone deixa o Fala! ouvir a tomada.");
+    CHECK(harness.speech.preloads == 1);
+    harness.models.notify();
+    CHECK(harness.speech.preloads == 1);
+  }
+  {
+    Harness harness;
+    harness.models.prog = {fala::ModelProgressKind::fetching, 0};
+    CHECK(std::holds_alternative<fala::GateFetching>(harness.gate().pull().gate));
+    harness.models.prog.kind = fala::ModelProgressKind::failed;
+    harness.models.notify();
+    CHECK(std::holds_alternative<fala::GateFetchFailed>(harness.painted.gate));
+    const auto before = harness.models.fetches;
+    harness.models.prog = {fala::ModelProgressKind::fetching, 0};
+    auto retry = harness.gate().pull();
+    CHECK(harness.models.fetches == before + 1);
+    CHECK(std::holds_alternative<fala::GateFetching>(retry.gate));
+  }
+  {
+    FakeMic mic;
+    FakeField field;
+    FakePasteboard pasteboard;
+    FakeSpeech speech;
+    FakeModels models;
+    FakePermissions permissions;
+    FakeClipStore clips;
+    FakeClock clock;
+    int paints = 0;
+    fala::Deps deps;
+    deps.mic = &mic;
+    deps.field = &field;
+    deps.pasteboard = &pasteboard;
+    deps.speech = &speech;
+    deps.models = &models;
+    deps.permissions = &permissions;
+    deps.clips = &clips;
+    deps.clock = &clock;
+    deps.default_shortcut = kShortcut;
+    auto surfaces = fala::open(deps, [&](const fala::Picture&) { ++paints; });
+    models.prog = {fala::ModelProgressKind::fetching, 0};
+    CHECK(std::holds_alternative<fala::GateFetching>(surfaces.gate().pull().gate));
+    models.prog.fraction = 0.2;
+    models.notify();
+    CHECK(paints == 1);
+    auto late = models.changed;
+    surfaces.impl.reset();
+    late();
+    CHECK(paints == 1);
+  }
+}
+
 }  // namespace
 
 int main() {
   try {
     check_limits();
+    check_model_progress();
     check_permissions_recheck();
     check_delivered();
     check_held();
