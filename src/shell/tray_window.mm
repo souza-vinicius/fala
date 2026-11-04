@@ -115,7 +115,7 @@ struct RowHit {
   close_ = FalaDrawChrome(self.bounds, @"BANDEJA");
   NSFont* heading = FalaFont(20, 650, NO, NO);
   FalaDrawText(@"Bandeja", 22, 57, heading, fala_ui::Heading(), 23.2, -0.36);
-  FalaDrawText(@"Recortes prontos para a cola.", 22, 83.2, FalaFont(11, 400, NO, NO), fala_ui::TraySub(), 16.5, 0);
+  FalaDrawText(@"Recortes prontos para a cola.", 22, 82.7, FalaFont(11, 400, NO, NO), fala_ui::TraySub(), 16.5, 0);
   [self drawChips];
   if (box.empty) {
     [self drawEmpty];
@@ -149,8 +149,7 @@ struct RowHit {
 
 - (void)drawEmpty {
   const CGFloat y = 57 + 23.2 + 3 + 16.5 + 18;
-  [fala_ui::PaperLine() setFill];
-  NSRectFill(NSMakeRect(22, y, NSWidth(self.bounds) - 44, 1));
+  FalaFillRect(NSMakeRect(22, y, NSWidth(self.bounds) - 44, 1), fala_ui::PaperLine());
   NSFont* title = FalaFont(12.5, 600, NO, NO);
   NSString* heading = @"Bandeja vazia.";
   const CGFloat titleW = FalaMeasure(heading, title, 0).width;
@@ -167,8 +166,7 @@ struct RowHit {
   const CGFloat listTop = 57 + 23.2 + 3 + 16.5 + 9;
   for (std::size_t index = 0; index < tray_.rows.size(); ++index) {
     const CGFloat y = listTop + static_cast<CGFloat>(index) * 54.5;
-    [fala_ui::PaperLine() setFill];
-    NSRectFill(NSMakeRect(22, y, NSWidth(self.bounds) - 44, 1));
+    FalaFillRect(NSMakeRect(22, y, NSWidth(self.bounds) - 44, 1), fala_ui::PaperLine());
     const auto& row = tray_.rows[index];
     FalaDrawText(utf(row.clip.text.value()), 22, y + 12, textFont, fala_ui::TrayText(), 17.5, 0);
     FalaDrawText(ageText(row.remaining), 22, y + 12 + 17.5 + 3, metaFont, fala_ui::TrayMeta(), 11, 0);

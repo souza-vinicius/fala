@@ -288,7 +288,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (void)drawTitle:(NSString*)title x:(CGFloat)x {
-  FalaDrawText(title, x, 33, FalaFont(13, 600, NO, NO), fala_ui::TitleInk(), 16, 0.065);
+  FalaDrawText(title, x, 32.5, FalaFont(13, 600, NO, NO), fala_ui::TitleInk(), 16, 0.065);
 }
 
 - (void)drawMeta:(NSString*)text ember:(BOOL)ember {
@@ -307,7 +307,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   if (text.length == 0) {
     return;
   }
-  FalaDrawText(text, x, y, FalaFont(12.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.84), 18.125, 0);
+  FalaDrawText(text, x, y - 0.5, FalaFont(12.5, 400, NO, NO), alpha(fala_ui::Cream(), 0.84), 18.125, 0);
 }
 
 - (void)drawListening {
@@ -501,7 +501,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     }
   }
   NSFont* font = FalaFont(20, 650, NO, NO);
-  const auto count = std::max<NSUInteger>(FalaWrap(title, font, 320, -0.36).count, 1);
+  const auto count = std::max<NSUInteger>(FalaBalance(title, font, 322, -0.36).count, 1);
   const CGFloat titleH = static_cast<CGFloat>(count) * 23.2;
   CGFloat bottom = 133 + titleH;
   if (kind == GateKind::fetching) {
@@ -555,7 +555,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     control = utf(copy.control);
   }
   NSFont* font = FalaFont(20, 650, NO, NO);
-  NSArray<NSString*>* lines = FalaWrap(title, font, 320, -0.36);
+  NSArray<NSString*>* lines = FalaBalance(title, font, 322, -0.36);
   CGFloat y = 133;
   for (NSString* line in lines) {
     FalaDrawText(line, 27, y, font, fala_ui::Heading(), 23.2, -0.36);
@@ -564,7 +564,8 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   if (kind == GateKind::fetching) {
     const auto* fetching = std::get_if<fala::GateFetching>(&picture_.gate);
     const double fraction = fetching == nullptr ? 0 : std::clamp(fetching->fraction, 0.0, 1.0);
-    const NSRect track = NSMakeRect(27, y + 17, 320, 5);
+    const CGFloat meterTop = std::floor((y + 17) * 2.0) / 2.0;
+    const NSRect track = NSMakeRect(27, meterTop, 320, 5);
     FalaFill(FalaRound(track, 2.5), fala_ui::MeterTrack());
     NSRect fill = track;
     fill.size.width *= fraction;
@@ -590,8 +591,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   NSColor* ink = fala_ui::Hex(0x2B261F);
   NSColor* iconBg = [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.07];
   CGFloat y = 78;
-  [fala_ui::PaperLine() setFill];
-  NSRectFill(NSMakeRect(25, y, NSWidth(self.bounds) - 50, 1));
+  FalaFillRect(NSMakeRect(25, y, NSWidth(self.bounds) - 50, 1), fala_ui::PaperLine());
   y += 1;
   for (const char* raw : copy.lines) {
     NSString* text = utf(raw);
@@ -611,13 +611,12 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     NSArray<NSString*>* wrapped = FalaWrap(text, font, 286, 0);
     const CGFloat pitch = 15;
     const CGFloat block = static_cast<CGFloat>(std::max<NSUInteger>(wrapped.count, 1)) * pitch;
-    CGFloat lineY = y + (55 - block) / 2.0;
+    CGFloat lineY = y + (55 - block) / 2.0 - 0.5;
     for (NSString* line in wrapped) {
       FalaDrawText(line, 67, lineY, font, ink, pitch, 0);
       lineY += pitch;
     }
-    [fala_ui::PaperLine() setFill];
-    NSRectFill(NSMakeRect(25, NSMaxY(row) - 1, NSWidth(row), 1));
+    FalaFillRect(NSMakeRect(25, NSMaxY(row) - 1, NSWidth(row), 1), fala_ui::PaperLine());
     lines_.push_back(LineHit{row, raw == nullptr ? std::string() : raw});
     y += 55;
   }
