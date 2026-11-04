@@ -449,8 +449,7 @@ void check_model_failed() {
   fala::AxField field;
   fala::NsPasteboard board{"fala.teste.falha"};
   board.replace(fala::accept_plain("antes").value());
-  fala::MtmdSpeech speech{"/nonexistent", "proof/models/gemma-4-E4B-it-Q4_0.gguf",
-                          "proof/models/mmproj-gemma-4-E4B-it-BF16.gguf"};
+  fala::MtmdSpeech speech{"/nonexistent/weights.gguf", "/nonexistent/projector.gguf"};
   OpenPermissions permissions;
   fala::FileTray tray(dir);
   fala::IdleClock clock;
@@ -466,9 +465,23 @@ void check_model_failed() {
   deps.clips = &tray;
   deps.clock = &clock;
   deps.default_shortcut = fala::right_option_key();
-  auto surfaces = fala::open(deps, [](const fala::Picture&) {});
+  std::mutex paint_mu;
+  fala::Picture painted;
+  auto surfaces = fala::open(deps, [&](const fala::Picture& picture) {
+    std::lock_guard<std::mutex> lock(paint_mu);
+    painted = picture;
+  });
   const auto picture = notch_take(surfaces.top(), kT0);
-  CHECK(discarded(picture));
+  CHECK(std::holds_alternative<fala::CardWriting>(picture.card));
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (std::chrono::steady_clock::now() < deadline) {
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+    std::lock_guard<std::mutex> lock(paint_mu);
+    if (discarded(painted)) {
+      break;
+    }
+  }
+  CHECK(discarded(painted));
   CHECK(tray.load().empty());
   CHECK(board.string() == "antes");
   CHECK(wait_front(host.pid));
@@ -616,7 +629,7 @@ void check_corpus_take() {
   auto host = open_host();
   show_host(host, "empty");
   CHECK(wait_front(host.pid));
-  fala::Machine machine{"proof/models", "proof/runtime/llama-b12024/llama-mtmd-cli", dir, "fala.teste.tomada"};
+  fala::Machine machine{"proof/models", dir, "fala.teste.tomada"};
   CHECK(machine.models.ready());
   CorpusMic mic(corpus_pcm());
   auto deps = machine.deps();
@@ -647,6 +660,14 @@ void check_corpus_take() {
   }
   hold = false;
   focus.join();
+  {
+    std::lock_guard<std::mutex> lock(paint_mu);
+    std::cerr << "take ended delivered=" << delivered(painted) << " held=" << held(painted)
+              << " discarded=" << discarded(painted) << " clips=" << machine.clips.load().size() << "\n";
+    if (!machine.clips.load().empty()) {
+      std::cerr << "clip text: " << machine.clips.load()[0].text.value() << "\n";
+    }
+  }
   CHECK(wait_front(host.pid));
   const auto received = focused_value();
   std::cout << "field received: " << received << "\n";

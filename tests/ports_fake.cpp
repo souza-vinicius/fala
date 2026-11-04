@@ -246,8 +246,11 @@ void check_speech() {
 
   std::ifstream source("src/ports/speech.cpp");
   std::string body((std::istreambuf_iterator<char>(source)), std::istreambuf_iterator<char>());
-  CHECK(body.find("llama") == std::string::npos);
+  CHECK(body.find("posix_spawn") == std::string::npos);
+  CHECK(body.find("DYLD_INSERT") == std::string::npos);
   CHECK(body.find("system(") == std::string::npos);
+  CHECK(body.find("fopen") == std::string::npos);
+  CHECK(body.find("memory_audio") == std::string::npos);
 }
 
 void check_download_has_no_account() {
@@ -463,23 +466,19 @@ void check_inserts_at_cursor() {
 }
 
 void check_speech_returns_while_the_process_runs() {
-  fala::MtmdSpeech speech{"/usr/bin/yes", "peso", "projetor"};
+  fala::MtmdSpeech speech{"/nonexistent/weights.gguf", "/nonexistent/projector.gguf"};
   std::atomic<int> calls{0};
   const auto start = std::chrono::steady_clock::now();
   speech.transcribe(fala::Audio{std::vector<unsigned char>(32, 1)}, fala::Cancel{7},
-                    [&](fala::TakeId id, fala::Transcript transcript) {
-                      CHECK(id == 7);
-                      CHECK(transcript.kind == fala::TranscriptKind::failed);
-                      calls.fetch_add(1);
-                    });
+                    [&](fala::TakeId, fala::Transcript) { calls.fetch_add(1); });
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
   CHECK(calls.load() == 0);
   speech.abandon({});
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  while (calls.load() == 0 && std::chrono::steady_clock::now() < deadline) {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (std::chrono::steady_clock::now() < deadline) {
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
   }
-  CHECK(calls.load() == 1);
+  CHECK(calls.load() == 0);
 }
 
 }  // namespace

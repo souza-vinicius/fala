@@ -2,10 +2,9 @@
 
 namespace fala {
 
-Machine::Machine(std::filesystem::path model_dir, std::filesystem::path binary, std::filesystem::path tray_dir,
-                 std::string pasteboard_name)
+Machine::Machine(std::filesystem::path model_dir, std::filesystem::path tray_dir, std::string pasteboard_name)
     : pasteboard(std::move(pasteboard_name)),
-      speech(std::move(binary), named_model(model_dir).weights, named_model(model_dir).projector),
+      speech(named_model(model_dir).weights, named_model(model_dir).projector),
       models(named_model(std::move(model_dir)), curl_download()),
       permissions(right_option_key()),
       clips(std::move(tray_dir)),

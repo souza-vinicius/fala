@@ -29,8 +29,7 @@ struct Machine {
   IdleClock clock;
   Key shortcut;
 
-  Machine(std::filesystem::path model_dir, std::filesystem::path binary, std::filesystem::path tray_dir,
-          std::string pasteboard_name);
+  Machine(std::filesystem::path model_dir, std::filesystem::path tray_dir, std::string pasteboard_name);
   Deps deps();
 };
 

@@ -1,32 +1,46 @@
 #include "ports/speech.hpp"
 
-#include <cctype>
-#include <chrono>
-#include <fcntl.h>
-#include <poll.h>
-#include <signal.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include "chat.h"
+#include "common.h"
+#include "llama.h"
+#include "mtmd-helper.h"
+#include "mtmd.h"
+#include "sampling.h"
 
-#include <mach-o/dyld.h>
+#include <os/log.h>
 
+#include <dispatch/dispatch.h>
+
+#include <algorithm>
 #include <atomic>
-#include <cerrno>
+#include <cctype>
+#include <cmath>
+#include <memory>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
-#include <dispatch/dispatch.h>
-#include <functional>
-#include <memory>
+#include <deque>
+#include <exception>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
-extern char** environ;
+extern "C" void fala_log_line(const char* line);
 
 namespace fala {
 namespace {
+
+constexpr int kContext = 8192;
+constexpr int kPredict = 2048;
+constexpr int kBatch = 2048;
+constexpr int kUbatch = 512;
+constexpr int kPcmRate = 16000;
+constexpr const char* kPrompt =
+    "Transcribe the following speech segment in Brazilian Portuguese into Brazilian Portuguese text.";
 
 std::string trimmed(std::string text) {
   while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) {
@@ -76,7 +90,455 @@ std::string speech_after(const std::string& output) {
   return trimmed(kept);
 }
 
+void log_line(const std::string& line) {
+  std::fprintf(stderr, "%s\n", line.c_str());
+  os_log(OS_LOG_DEFAULT, "%{public}s", line.c_str());
+  fala_log_line(line.c_str());
+}
+
+std::vector<float> pcm_f32(const std::vector<unsigned char>& bytes, int from_rate, int to_rate) {
+  if (bytes.size() < 2 || from_rate <= 0) {
+    return {};
+  }
+  const std::size_t count = bytes.size() / 2;
+  std::vector<float> source(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    const auto low = static_cast<unsigned>(bytes[index * 2]);
+    const auto high = static_cast<unsigned>(bytes[index * 2 + 1]);
+    const auto sample = static_cast<std::int16_t>(low | (high << 8));
+    source[index] = static_cast<float>(sample) / 32768.0f;
+  }
+  if (to_rate <= 0 || to_rate == from_rate) {
+    return source;
+  }
+  const double ratio = static_cast<double>(to_rate) / static_cast<double>(from_rate);
+  const auto out_count = static_cast<std::size_t>(std::llround(static_cast<double>(count) * ratio));
+  if (out_count == 0) {
+    return {};
+  }
+  std::vector<float> out(out_count);
+  for (std::size_t index = 0; index < out_count; ++index) {
+    const double position = static_cast<double>(index) / ratio;
+    const auto left = static_cast<std::size_t>(position);
+    const auto right = std::min(left + 1, count - 1);
+    const float mix = static_cast<float>(position - static_cast<double>(left));
+    out[index] = source[left] * (1.0f - mix) + source[right] * mix;
+  }
+  return out;
+}
+
+struct Finish {
+  std::shared_ptr<std::atomic<bool>> alive;
+  std::shared_ptr<std::atomic<std::uint64_t>> epoch;
+  std::uint64_t job_epoch = 0;
+  std::function<void(TakeId, Transcript)> done;
+  TakeId id = 0;
+  Transcript transcript;
+};
+
+void finish_on_main(void* context) {
+  std::unique_ptr<Finish> finish(static_cast<Finish*>(context));
+  try {
+    if (!finish->alive->load() || finish->epoch->load() != finish->job_epoch) {
+      return;
+    }
+    finish->done(finish->id, std::move(finish->transcript));
+  } catch (const std::exception& error) {
+    log_line(std::string("Fala! callback: ") + error.what());
+  } catch (...) {
+    log_line("Fala! callback: erro inesperado");
+  }
+}
+
 }  // namespace
+
+struct MtmdSpeech::Impl {
+  struct Job {
+    std::uint64_t epoch = 0;
+    Audio audio;
+    TakeId id = 0;
+    std::function<void(TakeId, Transcript)> done;
+  };
+
+  std::filesystem::path weights;
+  std::filesystem::path projector;
+  std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
+  std::shared_ptr<std::atomic<std::uint64_t>> epoch = std::make_shared<std::atomic<std::uint64_t>>(1);
+  std::atomic<bool> abort_infer{false};
+  std::atomic<bool> stop{false};
+  std::atomic<int> loads{0};
+  std::atomic<double> load_seconds{0};
+
+  std::mutex queue_mu;
+  std::condition_variable queue_cv;
+  std::deque<Job> jobs;
+  std::thread worker;
+
+  llama_model* model = nullptr;
+  llama_context* context = nullptr;
+  mtmd_context* vision = nullptr;
+  common_chat_templates_ptr templates;
+  common_sampler* sampler = nullptr;
+  std::optional<common_batch> batch;
+  const llama_vocab* vocab = nullptr;
+  int sample_rate = kPcmRate;
+  int threads = 4;
+  llama_pos past = 0;
+
+  explicit Impl(std::filesystem::path weights_in, std::filesystem::path projector_in)
+      : weights(std::move(weights_in)), projector(std::move(projector_in)) {}
+
+  static bool should_abort(void* user) {
+    const auto* self = static_cast<const Impl*>(user);
+    return self->stop.load() || self->abort_infer.load();
+  }
+
+  static bool keep_loading(float, void* user) {
+    const auto* self = static_cast<const Impl*>(user);
+    return !self->stop.load();
+  }
+
+  bool current(std::uint64_t job_epoch) const {
+    return !stop.load() && epoch->load() == job_epoch && !abort_infer.load();
+  }
+
+  void release_model() {
+    if (sampler != nullptr) {
+      common_sampler_free(sampler);
+      sampler = nullptr;
+    }
+    templates.reset();
+    if (vision != nullptr) {
+      mtmd_free(vision);
+      vision = nullptr;
+    }
+    batch.reset();
+    if (context != nullptr) {
+      llama_free(context);
+      context = nullptr;
+    }
+    if (model != nullptr) {
+      llama_model_free(model);
+      model = nullptr;
+    }
+    vocab = nullptr;
+  }
+
+  void load() {
+    if (loads.load() != 0 || stop.load()) {
+      return;
+    }
+    std::error_code missing;
+    if (!std::filesystem::is_regular_file(weights, missing) ||
+        !std::filesystem::is_regular_file(projector, missing)) {
+      return;
+    }
+    static std::once_flag once;
+    std::call_once(once, [] {
+      llama_backend_init();
+      common_init();
+    });
+    const auto started = std::chrono::steady_clock::now();
+    common_params params;
+    params.model.path = weights.string();
+    params.mmproj.path = projector.string();
+    params.n_ctx = kContext;
+    params.n_batch = kBatch;
+    params.n_ubatch = kUbatch;
+    params.sampling.temp = 0;
+    params.use_jinja = true;
+    postprocess_cpu_params(params.cpuparams, nullptr);
+    postprocess_cpu_params(params.cpuparams_batch, &params.cpuparams);
+    threads = std::max(1, params.cpuparams.n_threads);
+    auto model_params = common_model_params_to_llama(params);
+    model_params.progress_callback = keep_loading;
+    model_params.progress_callback_user_data = this;
+    model = llama_model_load_from_file(weights.c_str(), model_params);
+    if (model == nullptr || stop.load()) {
+      release_model();
+      return;
+    }
+    auto context_params = common_context_params_to_llama(params);
+    context_params.abort_callback = should_abort;
+    context_params.abort_callback_data = this;
+    context = llama_init_from_model(model, context_params);
+    if (context == nullptr) {
+      release_model();
+      return;
+    }
+    llama_set_abort_callback(context, should_abort, this);
+    auto media_params = mtmd_context_params_default();
+    media_params.use_gpu = params.mmproj_use_gpu;
+    media_params.flash_attn_type = params.flash_attn_type;
+    media_params.n_threads = threads;
+    media_params.print_timings = true;
+    media_params.warmup = params.warmup;
+    media_params.image_min_tokens = params.image_min_tokens;
+    media_params.image_max_tokens = params.image_max_tokens;
+    const auto usage = mtmd_get_memory_usage(projector.c_str(), media_params);
+    const int ubatch = static_cast<int>(llama_n_ubatch(context));
+    if (usage.use_non_causal && usage.image_max_tokens > ubatch) {
+      media_params.image_max_tokens = ubatch;
+      media_params.image_min_tokens = std::min(media_params.image_min_tokens, ubatch);
+    }
+    vision = mtmd_init_from_file(projector.c_str(), model, media_params);
+    if (vision == nullptr || !mtmd_support_audio(vision)) {
+      release_model();
+      return;
+    }
+    templates = common_chat_templates_init(model, "");
+    if (!templates) {
+      release_model();
+      return;
+    }
+    common_params_sampling sampling;
+    sampling.temp = 0;
+    sampler = common_sampler_init(model, sampling);
+    if (sampler == nullptr) {
+      release_model();
+      return;
+    }
+    batch.emplace(context);
+    vocab = llama_model_get_vocab(model);
+    const int rate = mtmd_get_audio_sample_rate(vision);
+    sample_rate = rate > 0 ? rate : kPcmRate;
+    llama_memory_clear(llama_get_memory(context), true);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    load_seconds.store(seconds);
+    loads.store(1);
+    char line[1024];
+    std::snprintf(line, sizeof line, "Fala! modelo carregado em %s em %.1f s", weights.c_str(), seconds);
+    log_line(line);
+  }
+
+  void deliver(Job& job, Transcript transcript) {
+    if (!current(job.epoch)) {
+      return;
+    }
+    auto* finish = new Finish{alive, epoch, job.epoch, std::move(job.done), job.id, std::move(transcript)};
+    dispatch_async_f(dispatch_get_main_queue(), finish, finish_on_main);
+  }
+
+  void deliver_failed(Job& job) {
+    Transcript transcript;
+    transcript.kind = TranscriptKind::failed;
+    deliver(job, std::move(transcript));
+  }
+
+  bool eval_prompt(const std::string& formatted, mtmd_bitmap* bitmap, std::uint64_t job_epoch) {
+    const std::string marker = mtmd_default_marker();
+    std::vector<std::string> segments;
+    std::size_t start = 0;
+    std::size_t found = 0;
+    while ((found = formatted.find(marker, start)) != std::string::npos) {
+      segments.push_back(formatted.substr(start, found - start));
+      start = found + marker.size();
+    }
+    segments.push_back(formatted.substr(start));
+    if (segments.size() != 2) {
+      return false;
+    }
+    std::vector<mtmd_input_text> texts(segments.size());
+    std::vector<mtmd_input_part> parts;
+    const mtmd_bitmap* media = bitmap;
+    for (std::size_t index = 0; index < segments.size(); ++index) {
+      texts[index] = {segments[index].data(), segments[index].size(), false, true};
+      parts.push_back({&texts[index], nullptr});
+      if (index + 1 < segments.size()) {
+        parts.push_back({nullptr, media});
+      }
+    }
+    std::vector<const mtmd_input_part*> part_pointers;
+    part_pointers.reserve(parts.size());
+    for (const auto& part : parts) {
+      part_pointers.push_back(&part);
+    }
+    mtmd::input_chunks chunks(mtmd_input_chunks_init());
+    const int tokenized = mtmd_tokenize_from_parts(vision, chunks.ptr.get(), part_pointers.data(),
+                                                   part_pointers.size(), true);
+    if (tokenized != 0 || !current(job_epoch)) {
+      return false;
+    }
+    mtmd::batch_ptr media_batch;
+    const std::size_t count = chunks.size();
+    for (std::size_t index = 0; index < count; ++index) {
+      if (!current(job_epoch)) {
+        return false;
+      }
+      const auto* chunk = chunks[index];
+      const auto kind = mtmd_input_chunk_get_type(chunk);
+      if (kind == MTMD_INPUT_CHUNK_TYPE_TEXT) {
+        llama_pos next = past;
+        const int evaluated = mtmd_helper_eval_chunk_single(vision, context, chunk, past, 0, kBatch,
+                                                            index + 1 == count, &next);
+        if (evaluated != 0 || should_abort(this)) {
+          return false;
+        }
+        past = next;
+        continue;
+      }
+      float* embedding = nullptr;
+      if (media_batch) {
+        embedding = mtmd_batch_get_output_embd(media_batch.get(), chunk);
+      }
+      if (embedding == nullptr) {
+        media_batch.reset(mtmd_batch_init(vision));
+        if (mtmd_batch_add_chunk(media_batch.get(), chunk) != 0) {
+          return false;
+        }
+        for (std::size_t next_index = index + 1; next_index < count; ++next_index) {
+          const auto* next_chunk = chunks[next_index];
+          if (mtmd_input_chunk_get_type(next_chunk) == MTMD_INPUT_CHUNK_TYPE_TEXT) {
+            break;
+          }
+          if (mtmd_batch_add_chunk(media_batch.get(), next_chunk) != 0) {
+            break;
+          }
+        }
+        if (mtmd_batch_encode(media_batch.get()) != 0 || should_abort(this)) {
+          return false;
+        }
+        embedding = mtmd_batch_get_output_embd(media_batch.get(), chunk);
+      }
+      if (embedding == nullptr) {
+        return false;
+      }
+      llama_pos next = past;
+      const int decoded = mtmd_helper_decode_image_chunk(vision, context, chunk, embedding, past, 0, kBatch, &next,
+                                                         nullptr, nullptr);
+      if (decoded != 0 || should_abort(this)) {
+        return false;
+      }
+      past = next;
+    }
+    return current(job_epoch);
+  }
+
+  Transcript generate(std::uint64_t job_epoch) {
+    std::string output;
+    for (int step = 0; step < kPredict; ++step) {
+      if (!current(job_epoch)) {
+        return {};
+      }
+      const llama_token token = common_sampler_sample(sampler, context, -1);
+      common_sampler_accept(sampler, token, true);
+      if (llama_vocab_is_eog(vocab, token)) {
+        break;
+      }
+      output += common_token_to_piece(context, token);
+      batch->clear();
+      batch->add(token, past++, 0, true);
+      const int decoded = llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch->get());
+      if (decoded == 2 || should_abort(this)) {
+        return {};
+      }
+      if (decoded != 0) {
+        Transcript failed;
+        failed.kind = TranscriptKind::failed;
+        return failed;
+      }
+    }
+    if (!current(job_epoch)) {
+      return {};
+    }
+    return transcript_of_output(output);
+  }
+
+  void handle(Job job) {
+    if (stop.load() || epoch->load() != job.epoch) {
+      return;
+    }
+    abort_infer.store(false);
+    if (stop.load() || epoch->load() != job.epoch) {
+      return;
+    }
+    if (loads.load() == 0) {
+      load();
+    }
+    if (!current(job.epoch)) {
+      return;
+    }
+    if (loads.load() == 0) {
+      deliver_failed(job);
+      return;
+    }
+    try {
+      llama_memory_clear(llama_get_memory(context), true);
+      past = 0;
+      common_sampler_reset(sampler);
+      const auto samples = pcm_f32(job.audio.bytes, kPcmRate, sample_rate);
+      if (samples.empty()) {
+        Transcript transcript;
+        transcript.kind = TranscriptKind::nothing;
+        deliver(job, std::move(transcript));
+        return;
+      }
+      mtmd::bitmap_ptr bitmap(mtmd_bitmap_init_from_audio(samples.size(), samples.data()));
+      if (!bitmap) {
+        deliver_failed(job);
+        return;
+      }
+      const std::string prompt = std::string(mtmd_default_marker()) + kPrompt;
+      common_chat_msg message;
+      message.role = "user";
+      message.content = prompt;
+      const std::string formatted = common_chat_format_single(templates.get(), {}, message, true, true);
+      if (!eval_prompt(formatted, bitmap.get(), job.epoch)) {
+        if (current(job.epoch)) {
+          deliver_failed(job);
+        }
+        return;
+      }
+      Transcript transcript = generate(job.epoch);
+      if (!current(job.epoch)) {
+        return;
+      }
+      if (transcript.kind == TranscriptKind::words || transcript.kind == TranscriptKind::nothing ||
+          transcript.kind == TranscriptKind::marks_only || transcript.kind == TranscriptKind::failed) {
+        deliver(job, std::move(transcript));
+      }
+    } catch (const std::exception& error) {
+      log_line(std::string("Fala! fala: ") + error.what());
+      if (current(job.epoch)) {
+        deliver_failed(job);
+      }
+    } catch (...) {
+      log_line("Fala! fala: erro inesperado");
+      if (current(job.epoch)) {
+        deliver_failed(job);
+      }
+    }
+  }
+
+  void run() {
+    try {
+      load();
+    } catch (const std::exception& error) {
+      log_line(std::string("Fala! carga: ") + error.what());
+    } catch (...) {
+      log_line("Fala! carga: erro inesperado");
+    }
+    while (!stop.load()) {
+      Job job;
+      {
+        std::unique_lock lock(queue_mu);
+        queue_cv.wait(lock, [&] { return stop.load() || !jobs.empty(); });
+        if (stop.load()) {
+          return;
+        }
+        job = std::move(jobs.front());
+        jobs.pop_front();
+      }
+      try {
+        handle(std::move(job));
+      } catch (const std::exception& error) {
+        log_line(std::string("Fala! fila: ") + error.what());
+      } catch (...) {
+        log_line("Fala! fila: erro inesperado");
+      }
+    }
+  }
+};
 
 Transcript transcript_of_output(const std::string& output) {
   Transcript transcript;
@@ -99,261 +561,54 @@ Transcript transcript_of_output(const std::string& output) {
   return transcript;
 }
 
-void append_u16(std::vector<unsigned char>& out, std::uint16_t value) {
-  out.push_back(static_cast<unsigned char>(value & 0xff));
-  out.push_back(static_cast<unsigned char>((value >> 8) & 0xff));
-}
-
-void append_u32(std::vector<unsigned char>& out, std::uint32_t value) {
-  out.push_back(static_cast<unsigned char>(value & 0xff));
-  out.push_back(static_cast<unsigned char>((value >> 8) & 0xff));
-  out.push_back(static_cast<unsigned char>((value >> 16) & 0xff));
-  out.push_back(static_cast<unsigned char>((value >> 24) & 0xff));
-}
-
-std::vector<unsigned char> wav_from_pcm(const std::vector<unsigned char>& pcm) {
-  const std::uint32_t rate = 16000;
-  const std::uint16_t channels = 1;
-  const std::uint16_t bits = 16;
-  const std::uint32_t data_bytes = static_cast<std::uint32_t>(pcm.size());
-  std::vector<unsigned char> out;
-  out.reserve(44 + pcm.size());
-  out.insert(out.end(), {'R', 'I', 'F', 'F'});
-  append_u32(out, 36 + data_bytes);
-  out.insert(out.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
-  append_u32(out, 16);
-  append_u16(out, 1);
-  append_u16(out, channels);
-  append_u32(out, rate);
-  append_u32(out, rate * channels * bits / 8);
-  append_u16(out, channels * bits / 8);
-  append_u16(out, bits);
-  out.insert(out.end(), {'d', 'a', 't', 'a'});
-  append_u32(out, data_bytes);
-  out.insert(out.end(), pcm.begin(), pcm.end());
-  return out;
-}
-
-std::string memory_audio_library() {
-  char raw[4096];
-  uint32_t size = sizeof raw;
-  if (_NSGetExecutablePath(raw, &size) != 0) {
-    return {};
-  }
-  const auto beside = std::filesystem::path(raw).parent_path() / "libfala_memory_audio.dylib";
-  if (!std::filesystem::exists(beside)) {
-    return {};
-  }
-  return beside.string();
-}
-
-std::string read_fd(int fd) {
-  std::string out;
-  char buffer[4096];
-  while (true) {
-    const ssize_t step = read(fd, buffer, sizeof buffer);
-    if (step < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-      if (errno == EAGAIN) {
-        break;
-      }
-      break;
+MtmdSpeech::MtmdSpeech(std::filesystem::path weights, std::filesystem::path projector)
+    : impl_(std::make_unique<Impl>(std::move(weights), std::move(projector))) {
+  impl_->worker = std::thread([impl = impl_.get()] {
+    try {
+      impl->run();
+    } catch (const std::exception& error) {
+      log_line(std::string("Fala! thread: ") + error.what());
+    } catch (...) {
+      log_line("Fala! thread: erro inesperado");
     }
-    if (step == 0) {
-      break;
-    }
-    out.append(buffer, buffer + step);
-  }
-  return out;
+  });
 }
-
-struct Finish {
-  std::shared_ptr<std::atomic<bool>> alive;
-  std::function<void(TakeId, Transcript)> done;
-  TakeId id = 0;
-  Transcript transcript;
-};
-
-void finish_on_main(void* context) {
-  std::unique_ptr<Finish> finish(static_cast<Finish*>(context));
-  if (!finish->alive->load()) {
-    return;
-  }
-  finish->done(finish->id, std::move(finish->transcript));
-}
-
-void deliver(const std::shared_ptr<std::atomic<bool>>& alive, std::function<void(TakeId, Transcript)> done,
-             TakeId id, Transcript transcript) {
-  auto* finish = new Finish{alive, std::move(done), id, std::move(transcript)};
-  dispatch_async_f(dispatch_get_main_queue(), finish, finish_on_main);
-}
-
-MtmdSpeech::MtmdSpeech(std::filesystem::path binary, std::filesystem::path weights,
-                      std::filesystem::path projector)
-    : binary_(std::move(binary)),
-      weights_(std::move(weights)),
-      projector_(std::move(projector)),
-      alive_(std::make_shared<std::atomic<bool>>(true)) {}
 
 MtmdSpeech::~MtmdSpeech() {
-  alive_->store(false);
-  abandon({});
+  if (!impl_) {
+    return;
+  }
+  impl_->alive->store(false);
+  impl_->stop.store(true);
+  impl_->abort_infer.store(true);
+  impl_->epoch->fetch_add(1);
+  impl_->queue_cv.notify_all();
+  if (impl_->worker.joinable()) {
+    impl_->worker.join();
+  }
+  impl_->release_model();
 }
 
 void MtmdSpeech::abandon(Cancel) {
-  const int child = child_->exchange(-1);
-  if (child > 0) {
-    kill(child, SIGTERM);
-  }
+  impl_->abort_infer.store(true);
+  impl_->epoch->fetch_add(1);
 }
 
 void MtmdSpeech::transcribe(Audio audio, Cancel cancel, std::function<void(TakeId, Transcript)> done) {
-  auto fail = [&] {
-    Transcript transcript;
-    transcript.kind = TranscriptKind::failed;
-    done(cancel.value, std::move(transcript));
-  };
-  const auto library = memory_audio_library();
-  if (library.empty()) {
-    fail();
-    return;
+  Impl::Job job;
+  job.epoch = impl_->epoch->load();
+  job.audio = std::move(audio);
+  job.id = cancel.value;
+  job.done = std::move(done);
+  {
+    std::lock_guard<std::mutex> lock(impl_->queue_mu);
+    impl_->jobs.push_back(std::move(job));
   }
-  const auto wav = wav_from_pcm(audio.bytes);
-  int audio_pipe[2] = {-1, -1};
-  int out_pipe[2] = {-1, -1};
-  int err_pipe[2] = {-1, -1};
-  if (pipe(audio_pipe) != 0 || pipe(out_pipe) != 0 || pipe(err_pipe) != 0) {
-    if (audio_pipe[0] >= 0) {
-      close(audio_pipe[0]);
-      close(audio_pipe[1]);
-    }
-    if (out_pipe[0] >= 0) {
-      close(out_pipe[0]);
-      close(out_pipe[1]);
-    }
-    fail();
-    return;
-  }
-  posix_spawn_file_actions_t actions;
-  posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-  posix_spawn_file_actions_adddup2(&actions, audio_pipe[0], 3);
-  posix_spawn_file_actions_addclose(&actions, audio_pipe[1]);
-  if (audio_pipe[0] != 3) {
-    posix_spawn_file_actions_addclose(&actions, audio_pipe[0]);
-  }
-  posix_spawn_file_actions_adddup2(&actions, out_pipe[1], STDOUT_FILENO);
-  posix_spawn_file_actions_adddup2(&actions, err_pipe[1], STDERR_FILENO);
-  const std::string binary = binary_.string();
-  const std::string weights = weights_.string();
-  const std::string projector = projector_.string();
-  const std::string prompt =
-      "Transcribe the following speech segment in Brazilian Portuguese into Brazilian Portuguese text.";
-  const std::string inserted = "DYLD_INSERT_LIBRARIES=" + library;
-  std::vector<char*> envp;
-  for (char** item = environ; *item != nullptr; ++item) {
-    if (std::strncmp(*item, "DYLD_INSERT_LIBRARIES=", 22) == 0 ||
-        std::strncmp(*item, "FALA_AUDIO_FD=", 14) == 0) {
-      continue;
-    }
-    envp.push_back(*item);
-  }
-  envp.push_back(const_cast<char*>("FALA_AUDIO_FD=3"));
-  envp.push_back(const_cast<char*>(inserted.c_str()));
-  envp.push_back(nullptr);
-  char* argv[] = {
-      const_cast<char*>(binary.c_str()),
-      const_cast<char*>("-m"),
-      const_cast<char*>(weights.c_str()),
-      const_cast<char*>("--mmproj"),
-      const_cast<char*>(projector.c_str()),
-      const_cast<char*>("--audio"),
-      const_cast<char*>("fala-memory-audio"),
-      const_cast<char*>("-p"),
-      const_cast<char*>(prompt.c_str()),
-      const_cast<char*>("--jinja"),
-      const_cast<char*>("--temp"),
-      const_cast<char*>("0"),
-      const_cast<char*>("-c"),
-      const_cast<char*>("8192"),
-      const_cast<char*>("-n"),
-      const_cast<char*>("2048"),
-      nullptr,
-  };
-  pid_t pid = -1;
-  const int spawned = posix_spawn(&pid, binary.c_str(), &actions, nullptr, argv, envp.data());
-  posix_spawn_file_actions_destroy(&actions);
-  close(audio_pipe[0]);
-  close(out_pipe[1]);
-  close(err_pipe[1]);
-  if (spawned != 0 || pid <= 0) {
-    close(audio_pipe[1]);
-    close(out_pipe[0]);
-    close(err_pipe[0]);
-    fail();
-    return;
-  }
-  std::size_t wrote = 0;
-  while (wrote < wav.size()) {
-    const ssize_t n = write(audio_pipe[1], wav.data() + wrote, wav.size() - wrote);
-    if (n < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-      close(audio_pipe[1]);
-      kill(pid, SIGKILL);
-      int status = 0;
-      waitpid(pid, &status, 0);
-      close(out_pipe[0]);
-      close(err_pipe[0]);
-      fail();
-      return;
-    }
-    wrote += static_cast<std::size_t>(n);
-  }
-  close(audio_pipe[1]);
-  child_->store(pid);
-  fcntl(out_pipe[0], F_SETFL, O_NONBLOCK);
-  fcntl(err_pipe[0], F_SETFL, O_NONBLOCK);
-  const int out_fd = out_pipe[0];
-  const int err_fd = err_pipe[0];
-  auto alive = alive_;
-  auto child = child_;
-  std::thread([alive, child, done = std::move(done), pid, out_fd, err_fd, cancel]() mutable {
-    std::string output;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
-    int status = 0;
-    bool reaped = false;
-    while (!reaped) {
-      pollfd slots[2] = {{out_fd, POLLIN, 0}, {err_fd, POLLIN, 0}};
-      poll(slots, 2, 100);
-      output += read_fd(out_fd);
-      output += read_fd(err_fd);
-      const pid_t got = waitpid(pid, &status, WNOHANG);
-      if (got == pid) {
-        reaped = true;
-      } else if (std::chrono::steady_clock::now() > deadline) {
-        kill(pid, SIGKILL);
-        waitpid(pid, &status, 0);
-        reaped = true;
-      }
-    }
-    output += read_fd(out_fd);
-    output += read_fd(err_fd);
-    close(out_fd);
-    close(err_fd);
-    int current = static_cast<int>(pid);
-    child->compare_exchange_strong(current, -1);
-    Transcript transcript;
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-      transcript.kind = TranscriptKind::failed;
-    } else {
-      transcript = transcript_of_output(output);
-    }
-    deliver(alive, std::move(done), cancel.value, std::move(transcript));
-  }).detach();
+  impl_->queue_cv.notify_one();
 }
+
+int MtmdSpeech::loads() const { return impl_->loads.load(); }
+
+double MtmdSpeech::load_seconds() const { return impl_->load_seconds.load(); }
 
 }  // namespace fala

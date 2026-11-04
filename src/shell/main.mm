@@ -1116,19 +1116,12 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   if (!root.empty() && std::filesystem::exists(root / "proof" / "models")) {
     models = root / "proof" / "models";
   }
-  std::filesystem::path binary = executable_path().parent_path() / "llama-mtmd-cli";
-  if (!root.empty()) {
-    const auto proof = root / "proof" / "runtime" / "llama-b12024" / "llama-mtmd-cli";
-    if (std::filesystem::exists(proof)) {
-      binary = proof;
-    }
-  }
   clock = std::make_unique<RunClock>();
   clock->on_fault = [self](const char* what) {
     [self logFault:what];
     [self recoverCard];
   };
-  machine = std::make_unique<fala::Machine>(models, binary, fala::tray_directory(home),
+  machine = std::make_unique<fala::Machine>(models, fala::tray_directory(home),
                                            std::string(NSPasteboardNameGeneral.UTF8String));
   auto deps = machine->deps();
   deps.clock = clock.get();

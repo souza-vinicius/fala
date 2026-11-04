@@ -19,7 +19,22 @@ SRC := src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp
 PORT_CXX := src/ports/disk.cpp src/ports/mic.cpp src/ports/permissions.cpp src/ports/models.cpp \
 	src/ports/speech.cpp src/ports/machine.cpp
-PORT_MM := src/ports/pasteboard.mm src/ports/field.mm src/ports/permissions.mm
+PORT_MM := src/ports/pasteboard.mm src/ports/field.mm src/ports/permissions.mm src/ports/log.mm
+LLAMA_INC := -isystem $(LLAMA_SRC)/include -isystem $(LLAMA_SRC)/ggml/include \
+	-isystem $(LLAMA_SRC)/common -isystem $(LLAMA_SRC)/tools/mtmd -isystem $(LLAMA_SRC)/vendor
+LLAMA_LIBS := $(LLAMA_BUILD)/tools/mtmd/libmtmd.a \
+	$(LLAMA_BUILD)/common/libllama-common.a \
+	$(LLAMA_BUILD)/common/libllama-common-base.a \
+	$(LLAMA_BUILD)/src/libllama.a \
+	$(LLAMA_BUILD)/ggml/src/libggml.a \
+	$(LLAMA_BUILD)/ggml/src/libggml-cpu.a \
+	$(LLAMA_BUILD)/ggml/src/ggml-metal/libggml-metal.a \
+	$(LLAMA_BUILD)/ggml/src/ggml-blas/libggml-blas.a \
+	$(LLAMA_BUILD)/ggml/src/libggml-base.a \
+	$(LLAMA_BUILD)/vendor/cpp-httplib/libcpp-httplib.a \
+	$(LLAMA_BUILD)/vendor/hash/libvendor-hash.a
+LLAMA_LINK := $(foreach lib,$(LLAMA_LIBS),-Wl,-force_load,$(lib)) \
+	-framework Accelerate -framework Metal -framework MetalKit
 FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServices \
 	-framework CoreServices -framework AudioToolbox -framework AVFoundation -framework IOKit \
 	-framework QuartzCore \
@@ -29,22 +44,23 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 
 app: Fala.app/Contents/MacOS/Fala
 
-llama-libs:
+$(LLAMA_BUILD)/.stamp: $(LLAMA_SRC)/CMakeLists.txt
 	$(CMAKE) -S $(LLAMA_SRC) -B $(LLAMA_BUILD) $(LLAMA_CMAKE_FLAGS)
 	$(CMAKE) --build $(LLAMA_BUILD) --target mtmd llama-common llama -j $(NCPU)
+	touch $@
 
-Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist tests/libfala_memory_audio.dylib \
+llama-libs: $(LLAMA_BUILD)/.stamp
+
+Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist \
 	$(PORT_CXX) $(PORT_MM) src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
-	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp | llama-libs
+	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp $(LLAMA_BUILD)/.stamp
 	mkdir -p Fala.app/Contents/MacOS
-	$(CXX) $(CXXFLAGS) -fobjc-arc -o Fala.app/Contents/MacOS/Fala src/shell/main.mm \
+	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o Fala.app/Contents/MacOS/Fala src/shell/main.mm \
 		src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
-		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS)
+		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)
 	cp src/shell/Info.plist Fala.app/Contents/Info.plist
-	cp tests/libfala_memory_audio.dylib Fala.app/Contents/MacOS/libfala_memory_audio.dylib
-	codesign --force --sign "$(SIGN_ID)" --timestamp=none Fala.app/Contents/MacOS/libfala_memory_audio.dylib
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none Fala.app
 
 test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests/take_machine
@@ -53,14 +69,11 @@ test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests
 	./tests/take_machine
 	python3 scripts/check-surfaces.py
 
-tests/libfala_memory_audio.dylib: src/ports/memory_audio.c
-	$(CC) -dynamiclib -o $@ src/ports/memory_audio.c
-
 tests/take_fake: tests/take_fake.cpp $(SRC) src/fala/*.hpp src/surfaces/*.hpp
 	$(CXX) $(CXXFLAGS) -o $@ tests/take_fake.cpp $(SRC) -framework CoreServices
 
-tests/ports_fake: tests/ports_fake.cpp tests/focus.mm $(PORT_CXX) $(PORT_MM) src/fala/plain.cpp src/ports/*.hpp
-	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/ports_fake.cpp tests/focus.mm src/fala/plain.cpp $(PORT_CXX) $(PORT_MM) $(FRAMEWORKS)
+tests/ports_fake: tests/ports_fake.cpp tests/focus.mm $(PORT_CXX) $(PORT_MM) src/fala/plain.cpp src/ports/*.hpp $(LLAMA_BUILD)/.stamp
+	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o $@ tests/ports_fake.cpp tests/focus.mm src/fala/plain.cpp $(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)
 
 tests/field_host: tests/field_host.mm
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/field_host.mm -framework Cocoa
@@ -68,14 +81,14 @@ tests/field_host: tests/field_host.mm
 tests/activate_pid: tests/activate_pid.mm tests/focus.mm
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/activate_pid.mm tests/focus.mm -framework AppKit
 
-tests/take_machine: tests/take_machine.cpp tests/focus.mm tests/activate_pid tests/libfala_memory_audio.dylib $(PORT_CXX) $(PORT_MM) \
+tests/take_machine: tests/take_machine.cpp tests/focus.mm tests/activate_pid $(PORT_CXX) $(PORT_MM) \
 	src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
-	src/fala/*.hpp src/ports/*.hpp
-	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/take_machine.cpp tests/focus.mm \
+	src/fala/*.hpp src/ports/*.hpp $(LLAMA_BUILD)/.stamp
+	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o $@ tests/take_machine.cpp tests/focus.mm \
 		src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
-		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS)
+		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)
 
 foundation:
 	scripts/check-foundation.sh
