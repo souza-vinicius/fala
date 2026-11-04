@@ -23,18 +23,18 @@ PORT_MM := src/ports/pasteboard.mm src/ports/field.mm src/ports/permissions.mm s
 	src/ports/models.mm
 LLAMA_INC := -isystem $(LLAMA_SRC)/include -isystem $(LLAMA_SRC)/ggml/include \
 	-isystem $(LLAMA_SRC)/common -isystem $(LLAMA_SRC)/tools/mtmd -isystem $(LLAMA_SRC)/vendor
-LLAMA_LIBS := $(LLAMA_BUILD)/tools/mtmd/libmtmd.a \
+LLAMA_FORCE := $(LLAMA_BUILD)/ggml/src/ggml-metal/libggml-metal.a \
+	$(LLAMA_BUILD)/ggml/src/libggml-cpu.a \
+	$(LLAMA_BUILD)/ggml/src/ggml-blas/libggml-blas.a
+LLAMA_PLAIN := $(LLAMA_BUILD)/tools/mtmd/libmtmd.a \
 	$(LLAMA_BUILD)/common/libllama-common.a \
 	$(LLAMA_BUILD)/common/libllama-common-base.a \
 	$(LLAMA_BUILD)/src/libllama.a \
 	$(LLAMA_BUILD)/ggml/src/libggml.a \
-	$(LLAMA_BUILD)/ggml/src/libggml-cpu.a \
-	$(LLAMA_BUILD)/ggml/src/ggml-metal/libggml-metal.a \
-	$(LLAMA_BUILD)/ggml/src/ggml-blas/libggml-blas.a \
 	$(LLAMA_BUILD)/ggml/src/libggml-base.a \
-	$(LLAMA_BUILD)/vendor/cpp-httplib/libcpp-httplib.a \
 	$(LLAMA_BUILD)/vendor/hash/libvendor-hash.a
-LLAMA_LINK := $(foreach lib,$(LLAMA_LIBS),-Wl,-force_load,$(lib)) \
+LLAMA_LINK := $(foreach lib,$(LLAMA_FORCE),-Wl,-force_load,$(lib)) \
+	$(LLAMA_PLAIN) \
 	-framework Accelerate -framework Metal -framework MetalKit
 FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServices \
 	-framework CoreServices -framework AudioToolbox -framework AVFoundation -framework IOKit \

@@ -33,6 +33,7 @@ cp src/shell/Info.plist "$app/Contents/Info.plist"
 codesign --force --sign "$SIGN_ID" --timestamp --options runtime \
   --entitlements src/shell/Fala.entitlements "$app"
 codesign --verify --deep --strict "$app"
+scripts/check-network.sh
 
 ditto -c -k --keepParent "$app" "$zip"
 if unzip -l "$zip" | grep -q '\.gguf'; then
