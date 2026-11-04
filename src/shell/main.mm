@@ -14,8 +14,6 @@
 #include "surfaces/shortcut.hpp"
 #include "surfaces/window.hpp"
 
-#include <mach-o/dyld.h>
-
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -63,26 +61,6 @@ class RunClock : public fala::Clock {
   std::function<void(fala::Instant)> fire_;
   NSTimer* timer = nil;
 };
-
-std::filesystem::path executable_path() {
-  char raw[4096];
-  uint32_t size = sizeof raw;
-  if (_NSGetExecutablePath(raw, &size) != 0) {
-    return {};
-  }
-  return std::filesystem::weakly_canonical(raw);
-}
-
-std::filesystem::path repo_root() {
-  auto dir = executable_path().parent_path();
-  for (int step = 0; step < 8 && !dir.empty(); ++step) {
-    if (std::filesystem::exists(dir / "AGENTS.md")) {
-      return dir;
-    }
-    dir = dir.parent_path();
-  }
-  return {};
-}
 
 std::string remaining_label(fala::Duration left) {
   const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(left).count();
@@ -1107,15 +1085,8 @@ NSSize card_size(const fala::Picture& picture, const fala::CardPaint& paint) {
   bandeja.backgroundColor = paper_color();
   bandeja.releasedWhenClosed = NO;
   bandeja.contentMinSize = NSMakeSize(474, 280);
-  const auto root = repo_root();
-  if (!root.empty()) {
-    std::filesystem::current_path(root);
-  }
   const auto home = std::filesystem::path(NSHomeDirectory().UTF8String);
-  std::filesystem::path models = home / "Library/Application Support/Fala/modelo";
-  if (!root.empty() && std::filesystem::exists(root / "proof" / "models")) {
-    models = root / "proof" / "models";
-  }
+  const auto models = fala::model_directory(home);
   clock = std::make_unique<RunClock>();
   clock->on_fault = [self](const char* what) {
     [self logFault:what];

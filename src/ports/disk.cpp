@@ -51,6 +51,10 @@ std::filesystem::path tray_directory(const std::filesystem::path& home) {
   return home / "Library" / "Application Support" / "Fala" / "bandeja";
 }
 
+std::filesystem::path model_directory(const std::filesystem::path& home) {
+  return home / "Library" / "Application Support" / "Fala" / "modelo";
+}
+
 FileTray::FileTray(std::filesystem::path directory) : directory_(std::move(directory)) {
   std::filesystem::create_directories(directory_);
   exclude_from_time_machine(directory_);

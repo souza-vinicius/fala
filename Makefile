@@ -40,7 +40,16 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 	-framework QuartzCore \
 	-framework Carbon
 
-.PHONY: test foundation app llama-libs
+.PHONY: test foundation app llama-libs modelo-local
+
+MODELO_DIR := $(HOME)/Library/Application Support/Fala/modelo
+PROOF_DIR := proof
+WEIGHTS_DIR := models
+
+modelo-local:
+	mkdir -p "$(MODELO_DIR)"
+	ln -sfn "$(CURDIR)/$(PROOF_DIR)/$(WEIGHTS_DIR)/gemma-4-E4B-it-Q4_0.gguf" "$(MODELO_DIR)/gemma-4-E4B-it-Q4_0.gguf"
+	ln -sfn "$(CURDIR)/$(PROOF_DIR)/$(WEIGHTS_DIR)/mmproj-gemma-4-E4B-it-BF16.gguf" "$(MODELO_DIR)/mmproj-gemma-4-E4B-it-BF16.gguf"
 
 app: Fala.app/Contents/MacOS/Fala
 
@@ -51,7 +60,7 @@ $(LLAMA_BUILD)/.stamp: $(LLAMA_SRC)/CMakeLists.txt
 
 llama-libs: $(LLAMA_BUILD)/.stamp
 
-Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist \
+Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist src/shell/Fala.entitlements \
 	$(PORT_CXX) $(PORT_MM) src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp $(LLAMA_BUILD)/.stamp
@@ -61,7 +70,8 @@ Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist \
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)
 	cp src/shell/Info.plist Fala.app/Contents/Info.plist
-	codesign --force --sign "$(SIGN_ID)" --timestamp=none Fala.app
+	codesign --force --sign "$(SIGN_ID)" --timestamp=none --options runtime \
+		--entitlements src/shell/Fala.entitlements Fala.app
 
 test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests/take_machine
 	./tests/take_fake

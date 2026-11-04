@@ -8,6 +8,7 @@
 namespace fala {
 
 std::filesystem::path tray_directory(const std::filesystem::path& home);
+std::filesystem::path model_directory(const std::filesystem::path& home);
 
 class FileTray : public ClipStore {
  public:
