@@ -70,12 +70,20 @@ llama-libs: $(LLAMA_BUILD)/.stamp
 
 SHELL_MM := src/shell/main.mm src/shell/draw.mm src/shell/card_view.mm src/shell/tray_window.mm src/shell/menu_bar.mm
 
+build/icone: scripts/icone.swift
+	mkdir -p build
+	swiftc -O -framework AppKit -o build/icone scripts/icone.swift
+
+build/AppIcon.icns: build/icone
+	./build/icone build/AppIcon.icns
+
 Fala.app/Contents/MacOS/Fala: Makefile $(SHELL_MM) src/shell/tokens.h src/shell/draw.h src/shell/card_view.h \
 	src/shell/tray_window.h src/shell/menu_bar.h src/shell/Info.plist src/shell/Fala.entitlements \
 	$(PORT_CXX) $(PORT_MM) src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
-	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp $(LLAMA_BUILD)/.stamp
-	mkdir -p Fala.app/Contents/MacOS
+	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp $(LLAMA_BUILD)/.stamp build/AppIcon.icns
+	mkdir -p Fala.app/Contents/MacOS Fala.app/Contents/Resources
+	cp build/AppIcon.icns Fala.app/Contents/Resources/AppIcon.icns
 	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o Fala.app/Contents/MacOS/Fala $(SHELL_MM) \
 		src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
@@ -141,7 +149,7 @@ tests/take_machine: tests/take_machine.cpp tests/focus.mm tests/activate_pid $(P
 foundation:
 	scripts/check-foundation.sh
 
-dist: $(LLAMA_BUILD)/.stamp
+dist: $(LLAMA_BUILD)/.stamp build/AppIcon.icns
 	SIGN_ID="$(SIGN_ID)" CXX="$(CXX)" CXXFLAGS="$(CXXFLAGS)" LLAMA_INC="$(LLAMA_INC)" \
 		SHELL_MM="$(SHELL_MM)" PORT_CXX="$(PORT_CXX)" PORT_MM="$(PORT_MM)" \
 		FRAMEWORKS="$(FRAMEWORKS)" LLAMA_LINK="$(LLAMA_LINK)" \

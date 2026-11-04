@@ -5,6 +5,8 @@
   <string>Fala</string>
   <key>CFBundleIdentifier</key>
   <string>com.fala.Fala</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleName</key>
   <string>Fala!</string>
   <key>CFBundleDisplayName</key>

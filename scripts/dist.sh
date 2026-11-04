@@ -26,6 +26,8 @@ $CXX $CXXFLAGS $LLAMA_INC -fobjc-arc -o "$app/Contents/MacOS/Fala" \
   $PORT_CXX $PORT_MM \
   $FRAMEWORKS $LLAMA_LINK
 
+mkdir -p "$app/Contents/Resources"
+cp build/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp src/shell/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${version}" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${build}" "$app/Contents/Info.plist"

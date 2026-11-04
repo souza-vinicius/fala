@@ -267,7 +267,12 @@ NSString* keyName(const fala::Picture& picture) {
   (void)dirtyRect;
   FalaPrepare(NSGraphicsContext.currentContext.CGContext);
   FalaFill(FalaRound(self.bounds, 10), fala_ui::Hex(0x1B1815));
-  FalaDrawText(@"f", 16, 8, FalaFont(23, 400, YES, NO), fala_ui::Hex(0xF6F0E4), 32, 0);
+  NSBezierPath* fio = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5) xRadius:9.5 yRadius:9.5];
+  fio.lineWidth = 1;
+  [[NSColor colorWithCalibratedWhite:1 alpha:0.12] setStroke];
+  [fio stroke];
+  FalaFill(FalaRound(NSMakeRect(30, 30, 5, 5), 2.5), fala_ui::Ember());
+  FalaDrawText(@"f", 17.31, 3.5, FalaFont(23, 400, YES, NO), fala_ui::Hex(0xF6F0E4), 32, 0);
 }
 
 @end
