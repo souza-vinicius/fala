@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <clocale>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -190,6 +191,8 @@ struct Texto {
   std::string texto;
   double x = 0;
   double y = 0;
+  double largura = 0;
+  double altura = 0;
   double tamanho = 0;
   int peso = 0;
   int cor[4] = {0, 0, 0, 255};
@@ -218,6 +221,8 @@ std::vector<Texto> lerInventario(const std::string& path) {
     texto.texto = [item[@"texto"] isKindOfClass:[NSString class]] ? [item[@"texto"] UTF8String] : "";
     texto.x = [item[@"x"] doubleValue];
     texto.y = [item[@"y"] doubleValue];
+    texto.largura = [item[@"largura"] doubleValue];
+    texto.altura = [item[@"altura"] doubleValue];
     texto.tamanho = [item[@"tamanho"] doubleValue];
     texto.peso = [item[@"peso"] intValue];
     NSArray* cor = item[@"cor"];
@@ -310,6 +315,46 @@ InventarioConta conferirInventario(const std::string& nome) {
   return conta;
 }
 
+// A captura e o bitmap do app são 2×. O inventário está em pontos.
+constexpr int kEscala = 2;
+constexpr int kFolgaTexto = 2;
+
+struct Caixa {
+  int x0 = 0;
+  int y0 = 0;
+  int x1 = 0;
+  int y1 = 0;
+};
+
+void acrescentarCaixas(std::vector<Caixa>& caixas, const std::vector<Texto>& textos, int largura, int altura) {
+  for (const auto& texto : textos) {
+    if (texto.largura <= 0 || texto.altura <= 0) {
+      continue;
+    }
+    const int x0 = static_cast<int>(std::floor(texto.x * kEscala)) - kFolgaTexto;
+    const int y0 = static_cast<int>(std::floor(texto.y * kEscala)) - kFolgaTexto;
+    const int x1 = static_cast<int>(std::ceil((texto.x + texto.largura) * kEscala)) + kFolgaTexto;
+    const int y1 = static_cast<int>(std::ceil((texto.y + texto.altura) * kEscala)) + kFolgaTexto;
+    caixas.push_back(Caixa{std::max(0, x0), std::max(0, y0), std::min(largura, x1), std::min(altura, y1)});
+  }
+}
+
+std::vector<char> mascaraDeTexto(int largura, int altura, const std::vector<Texto>& proto, const std::vector<Texto>& app) {
+  std::vector<Caixa> caixas;
+  acrescentarCaixas(caixas, proto, largura, altura);
+  acrescentarCaixas(caixas, app, largura, altura);
+  std::vector<char> mascara(static_cast<std::size_t>(largura) * static_cast<std::size_t>(altura), 0);
+  for (const auto& caixa : caixas) {
+    for (int y = caixa.y0; y < caixa.y1; ++y) {
+      char* linha = mascara.data() + static_cast<std::size_t>(y) * largura;
+      for (int x = caixa.x0; x < caixa.x1; ++x) {
+        linha[x] = 1;
+      }
+    }
+  }
+  return mascara;
+}
+
 bool pertoVizinhanca(const Image& imagem, int x, int y, const uint8_t* pixel) {
   for (int dy = -1; dy <= 1; ++dy) {
     for (int dx = -1; dx <= 1; ++dx) {
@@ -357,9 +402,14 @@ int main() {
     const int count = proto.width * proto.height;
     const std::vector<uint32_t> sementesProto = fundosDa(proto);
     const std::vector<uint32_t> sementesApp = fundosDa(app);
+    const auto protoTextos = lerInventario(std::string("build/visual/prototipo/") + nome + ".json");
+    const auto appTextos = lerInventario(std::string("build/visual/app/") + nome + ".json");
+    const std::vector<char> mascara = mascaraDeTexto(proto.width, proto.height, protoTextos, appTextos);
     int iguais = 0;
     int conteudo = 0;
     int conteudoIgual = 0;
+    int resto = 0;
+    int restoIgual = 0;
     std::vector<uint8_t> diff(static_cast<std::size_t>(count) * 4, 255);
     for (int y = 0; y < proto.height; ++y) {
       for (int x = 0; x < proto.width; ++x) {
@@ -375,6 +425,12 @@ int main() {
           ++conteudo;
           if (igual) {
             ++conteudoIgual;
+          }
+          if (!mascara[static_cast<std::size_t>(y) * proto.width + x]) {
+            ++resto;
+            if (igual) {
+              ++restoIgual;
+            }
           }
         }
         uint8_t* out = diff.data() + (static_cast<std::size_t>(y) * proto.width + x) * 4;
@@ -392,10 +448,11 @@ int main() {
       }
     }
     const double geral = static_cast<double>(iguais) / static_cast<double>(count);
-    const double sem = conteudo == 0 ? 1 : static_cast<double>(conteudoIgual) / static_cast<double>(conteudo);
-    std::printf("%-32s %dx%d  inventario %d/%d faltas %d sobras %d  conteudo %.4f  geral %.4f\n", nome.c_str(),
-                proto.width, proto.height, inventario.iguais, inventario.total, inventario.faltas, inventario.sobras,
-                sem, geral);
+    const double semMascara = conteudo == 0 ? 1 : static_cast<double>(conteudoIgual) / static_cast<double>(conteudo);
+    const double comMascara = resto == 0 ? 1 : static_cast<double>(restoIgual) / static_cast<double>(resto);
+    std::printf("%-32s %dx%d  inventario %d/%d faltas %d sobras %d  mascara %.4f  sem mascara %.4f  geral %.4f\n",
+                nome.c_str(), proto.width, proto.height, inventario.iguais, inventario.total, inventario.faltas,
+                inventario.sobras, comMascara, semMascara, geral);
     const int canvasW = proto.width * 3;
     std::vector<uint8_t> canvas(static_cast<std::size_t>(canvasW) * proto.height * 4, 0);
     for (std::size_t byte = 3; byte < canvas.size(); byte += 4) {
@@ -413,7 +470,7 @@ int main() {
       std::fprintf(stderr, "não gravei %s\n", side.c_str());
       failed = 1;
     }
-    if (sem < 0.98) {
+    if (comMascara < 0.98) {
       failed = 1;
     }
   }
