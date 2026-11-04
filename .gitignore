@@ -15,3 +15,4 @@ tests/activate_pid
 tests/take_machine
 tests/libfala_memory_audio.dylib
 Fala.app/
+third_party/llama.cpp/build/

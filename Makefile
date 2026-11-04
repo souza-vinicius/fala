@@ -4,6 +4,16 @@ SIGN_ID := $(shell security find-identity -p codesigning -v | awk -F'"' '/Develo
 ifeq ($(strip $(SIGN_ID)),)
 SIGN_ID := -
 endif
+CMAKE := $(shell command -v cmake || echo /opt/homebrew/bin/cmake)
+LLAMA_SRC := third_party/llama.cpp
+LLAMA_BUILD := $(LLAMA_SRC)/build
+NCPU := $(shell sysctl -n hw.ncpu)
+LLAMA_CMAKE_FLAGS := -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+	-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_OPENMP=OFF \
+	-DGGML_BLAS_VENDOR=Apple -DGGML_NATIVE=ON \
+	-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF \
+	-DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_COMMON=ON \
+	-DLLAMA_BUILD_MTMD=ON -DLLAMA_OPENSSL=OFF -DLLAMA_LLGUIDANCE=OFF
 SRC := src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/ports/disk.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp
@@ -15,14 +25,18 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 	-framework QuartzCore \
 	-framework Carbon
 
-.PHONY: test foundation app
+.PHONY: test foundation app llama-libs
 
 app: Fala.app/Contents/MacOS/Fala
+
+llama-libs:
+	$(CMAKE) -S $(LLAMA_SRC) -B $(LLAMA_BUILD) $(LLAMA_CMAKE_FLAGS)
+	$(CMAKE) --build $(LLAMA_BUILD) --target mtmd llama-common llama -j $(NCPU)
 
 Fala.app/Contents/MacOS/Fala: Makefile src/shell/main.mm src/shell/Info.plist tests/libfala_memory_audio.dylib \
 	$(PORT_CXX) $(PORT_MM) src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
-	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp
+	src/fala/*.hpp src/ports/*.hpp src/surfaces/*.hpp | llama-libs
 	mkdir -p Fala.app/Contents/MacOS
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o Fala.app/Contents/MacOS/Fala src/shell/main.mm \
 		src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
