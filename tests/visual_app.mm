@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -90,6 +91,10 @@ fala::Picture cardPicture(const std::string& nome) {
         {fala::Blocker::microphone, fala::Blocker::accessibility, fala::Blocker::input_monitoring}};
     return picture;
   }
+  if (nome == "permissões e download") {
+    picture.gate = fala::GateBlocked{{fala::Blocker::input_monitoring, fala::Blocker::model}};
+    return picture;
+  }
   std::fprintf(stderr, "estado sem cartão: %s\n", nome.c_str());
   std::exit(1);
 }
@@ -110,7 +115,8 @@ fala::TrayView trayFor(const std::string& nome) {
 }
 
 bool gateState(const std::string& nome) {
-  return nome == "download em curso" || nome == "download falhou" || nome == "permissões";
+  return nome == "download em curso" || nome == "download falhou" || nome == "permissões" ||
+         nome == "permissões e download";
 }
 
 bool trayState(const std::string& nome) { return nome == "bandeja com recortes" || nome == "bandeja vazia"; }
@@ -155,8 +161,12 @@ int main() {
     NSFileManager* files = NSFileManager.defaultManager;
     NSString* dir = @"build/visual/app";
     [files createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    std::vector<std::string> nomes;
     for (int index = 0; index < kEstadoCount; ++index) {
-      const std::string nome = kEstados[index];
+      nomes.emplace_back(kEstados[index]);
+    }
+    nomes.emplace_back("permissões e download");
+    for (const std::string& nome : nomes) {
       NSView* view = nil;
       NSSize size = NSZeroSize;
       if (trayState(nome)) {
