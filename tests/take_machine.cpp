@@ -18,6 +18,7 @@
 #include <fstream>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <spawn.h>
 #include <stdexcept>
 #include <string>
@@ -348,8 +349,7 @@ struct Bench {
   fala::NsPasteboard board{"fala.teste.cenario"};
   WordsSpeech speech{"ola"};
   OpenPermissions permissions;
-  fala::LocalModels models{fala::named_model("proof/models"),
-                           [](const std::string&, const std::filesystem::path&) { return false; }};
+  fala::LocalModels models{fala::named_model("proof/models")};
   fala::FileTray tray;
   fala::IdleClock clock;
   fala::Surfaces surfaces;
@@ -463,8 +463,7 @@ void check_silence() {
   fala::NsPasteboard board{"fala.teste.silencio"};
   fala::FileTray tray(dir);
   fala::IdleClock clock;
-  fala::LocalModels models{fala::named_model("proof/models"),
-                           [](const std::string&, const std::filesystem::path&) { return false; }};
+  fala::LocalModels models{fala::named_model("proof/models")};
   fala::Deps deps;
   deps.mic = &zero;
   deps.field = &field;
@@ -500,8 +499,7 @@ void check_model_failed() {
   OpenPermissions permissions;
   fala::FileTray tray(dir);
   fala::IdleClock clock;
-  fala::LocalModels models{fala::named_model("proof/models"),
-                           [](const std::string&, const std::filesystem::path&) { return false; }};
+  fala::LocalModels models{fala::named_model("proof/models")};
   fala::Deps deps;
   deps.mic = &mic;
   deps.field = &field;
@@ -635,11 +633,16 @@ void check_download() {
   const auto dir = std::filesystem::temp_directory_path() / "fala-etapa5-download";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directories(dir);
-  bool failed = true;
-  fala::LocalModels models{fala::named_model(dir), [&](const std::string&, const std::filesystem::path&) {
-                             failed = true;
-                             return false;
-                           }};
+  fala::ModelSpec spec;
+  spec.weights = dir / "peso.gguf";
+  spec.projector = dir / "projetor.gguf";
+  spec.weights_bytes = std::numeric_limits<std::uint64_t>::max() / 4;
+  spec.projector_bytes = 1024;
+  spec.weights_url = "http://127.0.0.1:9/peso";
+  spec.projector_url = "http://127.0.0.1:9/projetor";
+  spec.weights_sha256 = std::string(64, 'a');
+  spec.projector_sha256 = std::string(64, 'b');
+  fala::LocalModels models{spec};
   CHECK(!models.ready());
   CHECK(models.fetch() == fala::FetchStart::failed);
   OpenPermissions permissions;

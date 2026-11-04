@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
-#include <vector>
 
 namespace fala {
 
@@ -17,28 +17,25 @@ struct ModelSpec {
   std::uint64_t projector_bytes = 0;
   std::string weights_url;
   std::string projector_url;
+  std::string weights_sha256;
+  std::string projector_sha256;
 };
-
-using Download = std::function<bool(const std::string& url, const std::filesystem::path& dest)>;
 
 class LocalModels : public Models {
  public:
-  LocalModels(ModelSpec spec, Download download);
+  explicit LocalModels(ModelSpec spec);
+  ~LocalModels() override;
   bool ready() override;
   FetchStart fetch() override;
   ModelProgress progress() override;
+  void watch(std::function<void()> changed) override;
+  void cancel();
 
  private:
-  bool file_ready(const std::filesystem::path& path, std::uint64_t bytes) const;
-  bool pull_one(const std::string& url, const std::filesystem::path& path, std::uint64_t bytes);
-
-  ModelSpec spec_;
-  Download download_;
-  ModelProgress progress_{};
+  struct Body;
+  std::unique_ptr<Body> body_;
 };
 
 ModelSpec named_model(const std::filesystem::path& directory);
-std::vector<std::string> curl_fetch_args(const std::string& url, const std::filesystem::path& dest);
-Download curl_download();
 
 }  // namespace fala

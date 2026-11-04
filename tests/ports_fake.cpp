@@ -161,36 +161,17 @@ void check_models(const TempDir& temp) {
   CHECK(named.weights.filename() == "gemma-4-E4B-it-Q4_0.gguf");
   CHECK(named.projector.filename() == "mmproj-gemma-4-E4B-it-BF16.gguf");
   CHECK(named.weights_bytes > named.projector_bytes);
+  CHECK(named.weights_sha256.size() == 64);
+  CHECK(named.projector_sha256.size() == 64);
+  CHECK(named.weights_url.find("resolve/main") == std::string::npos);
+  CHECK(named.weights_url.find("a69f018d7678a2b9f5e705f8903d6fb29b9b25dc") != std::string::npos);
   {
     std::filesystem::create_directories(named.weights.parent_path());
     std::ofstream(named.weights) << "x";
     std::ofstream(named.projector) << "y";
-    fala::LocalModels models(named, [](const std::string&, const std::filesystem::path&) { return false; });
+    fala::LocalModels models(named);
     CHECK(!models.ready());
   }
-  fala::ModelSpec spec;
-  spec.weights = temp.path / "peso";
-  spec.projector = temp.path / "projetor";
-  spec.weights_bytes = 4;
-  spec.projector_bytes = 4;
-  spec.weights_url = "peso";
-  spec.projector_url = "projetor";
-  bool fail = true;
-  fala::LocalModels models(spec, [&](const std::string&, const std::filesystem::path& dest) {
-    if (fail) {
-      return false;
-    }
-    std::ofstream out(dest, std::ios::binary);
-    out.write("abcd", 4);
-    return static_cast<bool>(out);
-  });
-  CHECK(models.fetch() == fala::FetchStart::failed);
-  CHECK(!models.ready());
-  fail = false;
-  CHECK(models.fetch() == fala::FetchStart::started);
-  CHECK(models.ready());
-  CHECK(models.fetch() == fala::FetchStart::already);
-  CHECK(models.progress().kind == fala::ModelProgressKind::ready);
 }
 
 void check_pasteboard_and_field() {
@@ -261,14 +242,14 @@ void check_speech() {
 }
 
 void check_download_has_no_account() {
-  const auto args = fala::curl_fetch_args("https://exemplo.invalid/modelo", "modelo");
-  CHECK(args.size() == 7);
-  CHECK(args[0] == "curl");
-  for (const auto& arg : args) {
-    CHECK(arg.find("Authorization") == std::string::npos);
-    CHECK(arg != "-u");
-    CHECK(arg.find("token") == std::string::npos);
-  }
+  std::ifstream source("src/ports/models.mm");
+  std::string body((std::istreambuf_iterator<char>(source)), std::istreambuf_iterator<char>());
+  CHECK(static_cast<bool>(source) || !body.empty());
+  CHECK(body.find("std::system") == std::string::npos);
+  CHECK(body.find("curl") == std::string::npos);
+  CHECK(body.find("HF_TOKEN") == std::string::npos);
+  CHECK(body.find("Bearer") == std::string::npos);
+  CHECK(body.find("Authorization") != std::string::npos);
 }
 
 void check_mic_memory() {

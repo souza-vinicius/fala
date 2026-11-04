@@ -17,9 +17,10 @@ LLAMA_CMAKE_FLAGS := -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
 SRC := src/fala/engine.cpp src/fala/open.cpp src/fala/plain.cpp \
 	src/ports/disk.cpp \
 	src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp
-PORT_CXX := src/ports/disk.cpp src/ports/mic.cpp src/ports/permissions.cpp src/ports/models.cpp \
+PORT_CXX := src/ports/disk.cpp src/ports/mic.cpp src/ports/permissions.cpp \
 	src/ports/speech.cpp src/ports/machine.cpp
-PORT_MM := src/ports/pasteboard.mm src/ports/field.mm src/ports/permissions.mm src/ports/log.mm
+PORT_MM := src/ports/pasteboard.mm src/ports/field.mm src/ports/permissions.mm src/ports/log.mm \
+	src/ports/models.mm
 LLAMA_INC := -isystem $(LLAMA_SRC)/include -isystem $(LLAMA_SRC)/ggml/include \
 	-isystem $(LLAMA_SRC)/common -isystem $(LLAMA_SRC)/tools/mtmd -isystem $(LLAMA_SRC)/vendor
 LLAMA_LIBS := $(LLAMA_BUILD)/tools/mtmd/libmtmd.a \
@@ -82,9 +83,10 @@ Fala.app/Contents/MacOS/Fala: Makefile $(SHELL_MM) src/shell/tokens.h src/shell/
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none --options runtime \
 		--entitlements src/shell/Fala.entitlements Fala.app
 
-test: tests/take_fake tests/ports_fake tests/field_host tests/activate_pid tests/take_machine tests/exit_model tests/visual_app tests/visual_diff
+test: tests/take_fake tests/ports_fake tests/download_model tests/field_host tests/activate_pid tests/take_machine tests/exit_model tests/visual_app tests/visual_diff
 	./tests/take_fake
 	./tests/ports_fake
+	./tests/download_model
 	./tests/take_machine
 	./tests/exit_model
 	./tests/exit_model durante-a-carga
@@ -107,6 +109,9 @@ tests/visual_diff: tests/visual_diff.mm tests/visual_estados.h
 
 tests/take_fake: tests/take_fake.cpp $(SRC) src/fala/*.hpp src/surfaces/*.hpp
 	$(CXX) $(CXXFLAGS) -o $@ tests/take_fake.cpp $(SRC) -framework CoreServices
+
+tests/download_model: tests/download_model.mm tests/model_http.py src/ports/models.mm src/ports/models.hpp src/ports/log.mm
+	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/download_model.mm src/ports/models.mm src/ports/log.mm -framework Foundation
 
 tests/ports_fake: tests/ports_fake.cpp tests/focus.mm $(PORT_CXX) $(PORT_MM) src/fala/plain.cpp src/ports/*.hpp $(LLAMA_BUILD)/.stamp
 	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o $@ tests/ports_fake.cpp tests/focus.mm src/fala/plain.cpp $(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)

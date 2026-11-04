@@ -1,6 +1,7 @@
 #include "fala/engine.hpp"
 
 #include <algorithm>
+#include <mutex>
 #include <utility>
 
 namespace fala {
@@ -26,9 +27,24 @@ class Depth {
 
 }  // namespace
 
-Engine::Engine(Deps deps, Draw draw) : deps_(deps), draw_(std::move(draw)) {
+struct EngineLife {
+  std::mutex mu;
+  bool alive = true;
+};
+
+Engine::Engine(Deps deps, Draw draw)
+    : deps_(deps), draw_(std::move(draw)), life_(std::make_shared<EngineLife>()) {
   state_.shortcut = deps_.default_shortcut;
   state_.tray.clips = deps_.clips->load();
+  if (deps_.models != nullptr) {
+    deps_.models->watch([this, life = life_] {
+      std::lock_guard<std::mutex> lock(life->mu);
+      if (!life->alive) {
+        return;
+      }
+      note_model();
+    });
+  }
   if (deps_.clock != nullptr) {
     deps_.clock->every(std::chrono::seconds(1), [this](Instant now) {
       if (depth_ != 0) {
@@ -42,6 +58,58 @@ Engine::Engine(Deps deps, Draw draw) : deps_(deps), draw_(std::move(draw)) {
       }
     });
   }
+}
+
+Engine::~Engine() {
+  std::lock_guard<std::mutex> lock(life_->mu);
+  life_->alive = false;
+  if (deps_.models != nullptr) {
+    deps_.models->watch({});
+  }
+}
+
+void Engine::note_model() {
+  if (deps_.models == nullptr) {
+    return;
+  }
+  const auto progress = deps_.models->progress();
+  if (progress.kind == ModelProgressKind::fetching) {
+    if (std::holds_alternative<GateFetching>(gate_)) {
+      auto fraction = progress.fraction;
+      if (const auto* fetching = std::get_if<GateFetching>(&gate_)) {
+        if (fraction < fetching->fraction) {
+          fraction = fetching->fraction;
+        }
+      }
+      gate_ = GateFetching{fraction};
+    }
+  } else if (progress.kind == ModelProgressKind::failed) {
+    if (std::holds_alternative<GateFetching>(gate_)) {
+      gate_ = GateFetchFailed{};
+    }
+  } else if (std::holds_alternative<GateFetching>(gate_) || std::holds_alternative<GateFetchFailed>(gate_)) {
+    settle_ready();
+  }
+  if (depth_ != 0) {
+    return;
+  }
+  Depth depth(depth_);
+  if (draw_) {
+    draw_(picture(false, AccentQuiet{}));
+  }
+}
+
+void Engine::settle_ready() {
+  if (!model_armed_ && deps_.speech != nullptr) {
+    model_armed_ = true;
+    deps_.speech->preload();
+  }
+  auto missing = blockers(Source::from_key(state_.shortcut));
+  if (missing.empty()) {
+    gate_ = GateClear{};
+    return;
+  }
+  gate_ = GateBlocked{std::move(missing)};
 }
 
 Picture Engine::gesture(Source source, Edge edge, Instant now) {
@@ -228,12 +296,14 @@ Picture Engine::pull() {
   auto started = deps_.models->fetch();
   if (started == FetchStart::failed) {
     gate_ = GateFetchFailed{};
+  } else if (started == FetchStart::already) {
+    settle_ready();
   } else {
     auto progress = deps_.models->progress();
     if (progress.kind == ModelProgressKind::failed) {
       gate_ = GateFetchFailed{};
     } else if (progress.kind == ModelProgressKind::ready) {
-      gate_ = GateClear{};
+      settle_ready();
     } else {
       gate_ = GateFetching{progress.fraction};
     }

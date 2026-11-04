@@ -15,6 +15,8 @@ class Speech {
   virtual void transcribe(Audio audio, Cancel cancel,
                           std::function<void(TakeId, Transcript)> done) = 0;
   virtual void abandon(Cancel cancel) = 0;
+  // O download terminou: a carga começa sem esperar a primeira tomada.
+  virtual void preload() {}
 
  protected:
   static std::optional<PlainText> plain(std::string text) { return accept_plain(std::move(text)); }
@@ -49,6 +51,8 @@ class Models {
   virtual bool ready() = 0;
   virtual FetchStart fetch() = 0;
   virtual ModelProgress progress() = 0;
+  // A porta chama na thread principal quando o andamento muda.
+  virtual void watch(std::function<void()> changed) { (void)changed; }
 };
 
 class Permissions {

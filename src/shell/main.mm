@@ -675,6 +675,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 - (void)applicationWillTerminate:(NSNotification*)notification {
   (void)notification;
   if (machine) {
+    machine->models.cancel();
     machine->speech.shutdown();
   }
 }

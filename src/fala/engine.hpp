@@ -5,9 +5,12 @@
 
 namespace fala {
 
+struct EngineLife;
+
 class Engine : public Top, public TrayWindow, public Gate {
  public:
   Engine(Deps deps, Draw draw);
+  ~Engine() override;
   Picture gesture(Source source, Edge edge, Instant now) override;
   Picture cancel(Instant now) override;
   Picture cola(ClipId id, Instant now) override;
@@ -34,15 +37,19 @@ class Engine : public Top, public TrayWindow, public Gate {
   std::set<Key> listen_keys() const;
   Duration age(Instant now, Instant born) const;
   void refresh_gate();
+  void note_model();
+  void settle_ready();
 
   Deps deps_;
   Draw draw_;
+  std::shared_ptr<EngineLife> life_;
   Limits limits_;
   State state_;
   GateView gate_ = GateClear{};
   Instant now_{};
   int depth_ = 0;
   TakeId next_id_ = 1;
+  bool model_armed_ = false;
 };
 
 }  // namespace fala

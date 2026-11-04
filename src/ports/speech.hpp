@@ -17,6 +17,7 @@ class MtmdSpeech : public Speech {
   void shutdown();
   void transcribe(Audio audio, Cancel cancel, std::function<void(TakeId, Transcript)> done) override;
   void abandon(Cancel cancel) override;
+  void preload() override;
   int loads() const;
   double load_seconds() const;
   std::string last_raw() const;

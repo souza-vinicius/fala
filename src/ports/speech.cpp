@@ -254,6 +254,7 @@ struct MtmdSpeech::Impl {
   std::atomic<double> load_seconds{0};
   // O template do GGUF aceita enable_thinking. Desligado: contra o texto falado, o erro é parecido e o tempo cai.
   std::atomic<bool> thinking{false};
+  std::atomic<bool> warm{false};
 
   std::mutex queue_mu;
   std::condition_variable queue_cv;
@@ -672,14 +673,26 @@ struct MtmdSpeech::Impl {
       load();
       while (!stop.load()) {
         Job job;
+        bool have_job = false;
+        bool warm_load = false;
         {
           std::unique_lock lock(queue_mu);
-          queue_cv.wait(lock, [&] { return stop.load() || !jobs.empty(); });
+          queue_cv.wait(lock, [&] { return stop.load() || !jobs.empty() || warm.load(); });
           if (stop.load()) {
             break;
           }
-          job = std::move(jobs.front());
-          jobs.pop_front();
+          warm_load = warm.exchange(false);
+          if (!jobs.empty()) {
+            job = std::move(jobs.front());
+            jobs.pop_front();
+            have_job = true;
+          }
+        }
+        if (warm_load) {
+          load();
+        }
+        if (!have_job) {
+          continue;
         }
         try {
           handle(std::move(job));
@@ -739,6 +752,11 @@ MtmdSpeech::~MtmdSpeech() { shutdown(); }
 void MtmdSpeech::abandon(Cancel) {
   impl_->abort_infer.store(true);
   impl_->epoch->fetch_add(1);
+}
+
+void MtmdSpeech::preload() {
+  impl_->warm.store(true);
+  impl_->queue_cv.notify_one();
 }
 
 void MtmdSpeech::transcribe(Audio audio, Cancel cancel, std::function<void(TakeId, Transcript)> done) {

@@ -10,6 +10,7 @@ proof/saida-12b/
 *.o
 tests/take_fake
 tests/ports_fake
+tests/download_model
 tests/field_host
 tests/activate_pid
 tests/take_machine
