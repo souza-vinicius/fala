@@ -731,6 +731,7 @@ void check_corpus_take(const std::filesystem::path& models) {
     Measured measured;
     const auto deadline = ended + std::chrono::seconds(180);
     while (std::chrono::steady_clock::now() < deadline) {
+      activate_process(static_cast<int>(host.pid));
       CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
       bool stopped = false;
       {
@@ -743,16 +744,16 @@ void check_corpus_take(const std::filesystem::path& models) {
       if (!stopped) {
         continue;
       }
-      measured.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ended).count();
-      const auto read_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-      while (std::chrono::steady_clock::now() < read_deadline) {
-        activate_process(static_cast<int>(host.pid));
-        measured.field = focused_value();
-        if (!measured.field.empty()) {
-          break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+      if (discarded(measured.picture)) {
+        measured.field = host_field_value(host.pid);
+        measured.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ended).count();
+        break;
       }
+      measured.field = host_field_value(host.pid);
+      if (delivered(measured.picture) && measured.field.empty()) {
+        continue;
+      }
+      measured.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ended).count();
       break;
     }
     return measured;
@@ -776,6 +777,9 @@ void check_corpus_take(const std::filesystem::path& models) {
   std::cout << "medida curto-review " << review.ms << " ms texto " << review.field << std::endl;
   std::cout << "medida curto-review bruto " << review_raw << std::endl;
   std::cout << "medida cargas " << machine.speech.loads() << std::endl;
+  const auto review_expected = std::string("Mandar a nota do pull request para o financeiro hoje.");
+  CHECK(delivered(review.picture));
+  CHECK(review.field == review_expected);
   CHECK(machine.speech.loads() == 1);
   std::filesystem::remove_all(dir);
 }
