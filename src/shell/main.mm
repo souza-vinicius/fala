@@ -18,6 +18,8 @@
 #include "surfaces/shortcut.hpp"
 #include "surfaces/window.hpp"
 
+extern "C" void fala_log_line(const char* line);
+
 #include <algorithm>
 #include <chrono>
 #include <exception>
@@ -217,7 +219,8 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   const std::string faltam = permissionGap(picture);
   if (!permissionsSeen || faltam != permissionsListed) {
     if (permissionsSeen || !faltam.empty()) {
-      NSLog(@"Fala! permissões: faltam %s", faltam.c_str());
+      const std::string line = std::string("Fala! permissões: faltam ") + faltam;
+      fala_log_line(line.c_str());
     }
     permissionsListed = faltam;
     permissionsSeen = YES;
@@ -544,7 +547,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tapPort, 0);
   CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
   CGEventTapEnable(tapPort, true);
-  NSLog(@"Fala! Option direita pronta");
+  fala_log_line("Fala! Option direita pronta");
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
