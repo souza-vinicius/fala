@@ -220,7 +220,10 @@ int main() {
         view = hud;
       } else if (nome == "menu da barra") {
         FalaMenuPanelView* menu = [[FalaMenuPanelView alloc] initWithFrame:NSZeroRect];
-        [menu setPicture:cardPicture("ocioso")];
+        fala::Picture menuPicture = cardPicture("ocioso");
+        menuPicture.tray_count = 4;
+        menuPicture.listen.insert(fala::Key{kVK_RightOption});
+        [menu setPicture:menuPicture];
         size = [menu fittedSize];
         view = menu;
       } else if (nome == "item da barra") {

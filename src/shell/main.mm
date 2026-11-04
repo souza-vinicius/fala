@@ -213,6 +213,12 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   FalaTrayView* tray;
   NSStatusItem* status;
   FalaMenuBar* menus;
+  FalaStatusMarkView* mark;
+  NSPanel* hudPanel;
+  FalaHudView* hud;
+  NSPanel* menuPanel;
+  FalaMenuPanelView* menuFace;
+  BOOL menuOpen;
   std::set<fala::Key> listen;
   CGEventFlags lastFlags;
   BOOL menuBar;
@@ -254,7 +260,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   if (idleCard(picture) && span.width >= 40 && span.height > 0) {
     size = NSMakeSize(span.width, span.height);
   }
-  [self placeCard:size];
+  [self layoutShell:size];
   if (menus != nil) {
     [menus applyPicture:picture target:self];
   }
@@ -280,7 +286,104 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   if (bandeja != nil && bandeja.visible) {
     [self fillBandeja];
   }
-  [card orderFrontRegardless];
+}
+
+- (BOOL)hudWanted {
+  if (std::holds_alternative<fala::CardListening>(shown.card) || std::holds_alternative<fala::CardWriting>(shown.card)) {
+    return YES;
+  }
+  if (const auto* idle = std::get_if<fala::CardIdle>(&shown.card)) {
+    return !std::holds_alternative<fala::NoticeNone>(idle->notice);
+  }
+  return NO;
+}
+
+- (void)placeHud {
+  if (hud == nil || hudPanel == nil) {
+    return;
+  }
+  NSScreen* screen = status.button.window.screen;
+  if (screen == nil) {
+    screen = NSScreen.mainScreen;
+  }
+  if (screen == nil) {
+    return;
+  }
+  const NSSize size = [hud fittedSize];
+  hud.frame = NSMakeRect(0, 0, size.width, size.height);
+  const CGFloat bar = NSMaxY(screen.frame) - NSMaxY(screen.visibleFrame);
+  const CGFloat x = NSMaxX(screen.frame) - 16 - size.width;
+  const CGFloat y = NSMaxY(screen.frame) - bar - 10 - size.height;
+  [hudPanel setFrame:NSMakeRect(x, y, size.width, size.height) display:YES];
+}
+
+- (void)placeMenu {
+  if (menuPanel == nil || status.button == nil || status.button.window == nil) {
+    return;
+  }
+  const NSRect button = status.button.window.frame;
+  const NSSize size = [menuFace fittedSize];
+  const CGFloat x = NSMaxX(button) - size.width;
+  const CGFloat y = NSMinY(button) - 4 - size.height;
+  menuFace.frame = NSMakeRect(0, 0, size.width, size.height);
+  [menuPanel setFrame:NSMakeRect(x, y, size.width, size.height) display:YES];
+}
+
+- (void)layoutShell:(NSSize)cardSize {
+  const BOOL notch = notchScreen() != nil;
+  menuBar = !notch;
+  if (status != nil) {
+    status.visible = !notch;
+  }
+  if (notch) {
+    menuOpen = NO;
+    [menuPanel orderOut:nil];
+    [hudPanel orderOut:nil];
+    [self placeCard:cardSize];
+    [card orderFrontRegardless];
+    return;
+  }
+  [card orderOut:nil];
+  [menuFace setPicture:shown];
+  [hud setPicture:shown];
+  if (menuOpen) {
+    [self placeMenu];
+    [menuPanel orderFrontRegardless];
+    [hudPanel orderOut:nil];
+    return;
+  }
+  [menuPanel orderOut:nil];
+  if ([self hudWanted]) {
+    [self placeHud];
+    [hudPanel orderFrontRegardless];
+  } else if (hudPanel != nil) {
+    [hudPanel orderOut:nil];
+  }
+}
+
+- (void)toggleMenu:(id)sender {
+  (void)sender;
+  if (notchScreen() != nil) {
+    return;
+  }
+  menuOpen = !menuOpen;
+  [self layoutShell:[face fittedSize]];
+}
+
+- (void)closeMenu {
+  if (!menuOpen) {
+    return;
+  }
+  menuOpen = NO;
+  [self layoutShell:[face fittedSize]];
+}
+
+- (void)screensChanged:(NSNotification*)note {
+  (void)note;
+  if (card == nil) {
+    return;
+  }
+  [self layoutShell:[face fittedSize]];
 }
 
 - (void)logFault:(const char*)what {
@@ -632,6 +735,17 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 }
 
 - (CGEventRef)routeKey:(CGEventRef)event type:(CGEventType)type code:(std::uint64_t)code {
+  if (menuOpen && type == kCGEventKeyDown && menuFace != nil) {
+    const auto key = static_cast<CGKeyCode>(code);
+    if (key == kVK_Escape || key == kVK_UpArrow || key == kVK_DownArrow || key == kVK_Home || key == kVK_End ||
+        key == kVK_Return || key == kVK_ANSI_KeypadEnter) {
+      NSEvent* cocoa = [NSEvent eventWithCGEvent:event];
+      if (cocoa != nil) {
+        [menuFace keyDown:cocoa];
+      }
+      return nil;
+    }
+  }
   if (type == kCGEventKeyDown && code == kVK_Escape) {
     if (!std::holds_alternative<fala::CardListening>(lastCard) && !std::holds_alternative<fala::CardWriting>(lastCard)) {
       return event;
@@ -750,14 +864,74 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   gate.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   gatePanel.contentView = gate;
 
-  if (menuBar) {
-    status = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
-    status.button.title = @"Fala!";
-    menus = [[FalaMenuBar alloc] initWithItem:status];
-    menus.onOpen = ^{
-      [weak rememberFront];
-    };
-  }
+  status = [NSStatusBar.systemStatusBar statusItemWithLength:58];
+  status.button.title = @"";
+  status.visible = notchScreen() == nil;
+  mark = [[FalaStatusMarkView alloc] initWithFrame:NSMakeRect(0, 0, 58, 22)];
+  [status.button addSubview:mark];
+  status.button.target = self;
+  status.button.action = @selector(toggleMenu:);
+  menus = [[FalaMenuBar alloc] initWithItem:status];
+  hud = [[FalaHudView alloc] initWithFrame:NSMakeRect(0, 0, 238, 67)];
+  hud.onRetry = ^{
+    [weak tapControl];
+  };
+  hud.onCola = ^(uint64_t ident) {
+    [weak colaClip:ident];
+  };
+  hudPanel = [[FalaPaperPanel alloc] initWithContentRect:hud.frame
+                                               styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                                 backing:NSBackingStoreBuffered
+                                                   defer:NO];
+  hudPanel.opaque = NO;
+  hudPanel.backgroundColor = NSColor.clearColor;
+  hudPanel.hasShadow = YES;
+  hudPanel.level = NSStatusWindowLevel;
+  hudPanel.hidesOnDeactivate = NO;
+  hudPanel.ignoresMouseEvents = NO;
+  hudPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+  hudPanel.contentView = hud;
+  menuFace = [[FalaMenuPanelView alloc] initWithFrame:NSMakeRect(0, 0, 264, 179)];
+  menuFace.onListen = ^{
+    [weak closeMenu];
+    [weak tapControl];
+  };
+  menuFace.onPaste = ^{
+    FalaApp* app = weak;
+    if (app == nil || app->shown.front.empty()) {
+      return;
+    }
+    [app colaClip:app->shown.front.front().id];
+  };
+  menuFace.onTray = ^{
+    [weak closeMenu];
+    [weak showBandeja];
+  };
+  menuFace.onClose = ^{
+    [weak closeMenu];
+  };
+  menuPanel = [[FalaPaperPanel alloc] initWithContentRect:menuFace.frame
+                                                styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                                  backing:NSBackingStoreBuffered
+                                                    defer:NO];
+  menuPanel.opaque = NO;
+  menuPanel.backgroundColor = NSColor.clearColor;
+  menuPanel.hasShadow = YES;
+  menuPanel.level = NSStatusWindowLevel;
+  menuPanel.hidesOnDeactivate = NO;
+  menuPanel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+  menuPanel.contentView = menuFace;
+  [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
+                                        handler:^(NSEvent*) {
+                                          [weak closeMenu];
+                                        }];
+  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
+                                        handler:^NSEvent*(NSEvent* event) {
+                                          if (menuOpen && event.window != menuPanel && event.window != status.button.window) {
+                                            [weak closeMenu];
+                                          }
+                                          return event;
+                                        }];
 
   bandeja = [[FalaTrayWindow alloc] initWithContentRect:NSMakeRect(240, 180, 474, 305)
                                               styleMask:NSWindowStyleMaskBorderless
@@ -801,6 +975,10 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
                                          selector:@selector(becameActive:)
                                              name:NSApplicationDidBecomeActiveNotification
                                            object:NSApp];
+  [NSNotificationCenter.defaultCenter addObserver:self
+                                         selector:@selector(screensChanged:)
+                                             name:NSApplicationDidChangeScreenParametersNotification
+                                           object:nil];
   [self installTap];
   [self attempt:^fala::Picture { return [self top].cancel([self now]); }];
   try {

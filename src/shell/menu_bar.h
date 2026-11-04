@@ -5,6 +5,10 @@
 #include "fala/types.hpp"
 
 @interface FalaMenuPanelView : NSView
+@property (nonatomic, copy) void (^onListen)(void);
+@property (nonatomic, copy) void (^onPaste)(void);
+@property (nonatomic, copy) void (^onTray)(void);
+@property (nonatomic, copy) void (^onClose)(void);
 - (void)setPicture:(const fala::Picture&)picture;
 - (NSSize)fittedSize;
 @end

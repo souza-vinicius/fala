@@ -32,6 +32,8 @@
 
 @interface FalaHudView : NSView
 @property (nonatomic) BOOL animates;
+@property (nonatomic, copy) void (^onCola)(uint64_t ident);
+@property (nonatomic, copy) void (^onRetry)(void);
 - (void)setPicture:(const fala::Picture&)picture;
 - (NSSize)fittedSize;
 @end

@@ -745,6 +745,9 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 @implementation FalaHudView {
   fala::Picture picture_;
   BOOL ready_;
+  NSRect action_;
+  uint64_t actionIdent_;
+  BOOL retry_;
 }
 
 - (BOOL)isFlipped {
@@ -758,19 +761,136 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (NSSize)fittedSize {
-  return NSMakeSize(238, 80);
+  if (std::holds_alternative<fala::CardListening>(picture_.card)) {
+    return NSMakeSize(238, 67);
+  }
+  if (std::holds_alternative<fala::CardWriting>(picture_.card)) {
+    return NSMakeSize(238, 57);
+  }
+  if (const auto* idle = std::get_if<fala::CardIdle>(&picture_.card)) {
+    if (std::holds_alternative<fala::NoticeHeld>(idle->notice) ||
+        std::holds_alternative<fala::NoticeColaDidNotEnter>(idle->notice) ||
+        (std::holds_alternative<fala::NoticeDiscarded>(idle->notice) &&
+         std::get<fala::NoticeDiscarded>(idle->notice).why == fala::DiscardWhy::model_failed)) {
+      return NSMakeSize(238, 89);
+    }
+    if (std::holds_alternative<fala::NoticePassword>(idle->notice)) {
+      return NSMakeSize(238, 58);
+    }
+    return NSMakeSize(238, 57);
+  }
+  return NSMakeSize(238, 57);
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
   (void)dirtyRect;
   FalaPrepare(NSGraphicsContext.currentContext.CGContext);
   FalaFill(FalaRound(self.bounds, 14), fala_ui::Notch());
+  action_ = NSZeroRect;
+  actionIdent_ = 0;
+  retry_ = NO;
   if (!ready_) {
     return;
   }
-  const auto paint = fala::paint_card(picture_);
-  if (paint.line != nullptr && paint.line[0] != '\0') {
-    FalaDrawText(utf(paint.line), 13, 11, FalaFont(12, 600, NO, NO), fala_ui::TitleInk(), 16, 0);
+  NSString* title = @"";
+  NSString* meta = @"";
+  NSString* line = @"";
+  CGFloat titleX = 26;
+  CGFloat titleY = 11;
+  CGFloat lineY = 31;
+  NSString* action = nil;
+  if (const auto* listening = std::get_if<fala::CardListening>(&picture_.card)) {
+    title = @"Ouvindo";
+    if (std::holds_alternative<fala::RemainingLeft>(listening->remaining)) {
+      const auto left = std::chrono::duration_cast<std::chrono::seconds>(std::get<fala::RemainingLeft>(listening->remaining).left);
+      const auto seconds = std::max<long long>(0, static_cast<long long>(left.count()));
+      meta = [NSString stringWithFormat:@"faltam %lld s", seconds];
+    } else {
+      meta = @"até 30 s";
+    }
+    line = @"Fale a sua tomada.";
+    const NSRect track = NSMakeRect(13, 52, 212, 2);
+    FalaFill(FalaRound(track, 1), [fala_ui::Cream() colorWithAlphaComponent:0.16]);
+    NSRect fill = track;
+    fill.size.width *= std::clamp(listening->heard, 0.0, 1.0);
+    if (fill.size.width > 0.5) {
+      FalaFill(FalaRound(fill, 1), fala_ui::Ember());
+    }
+  } else if (std::holds_alternative<fala::CardWriting>(picture_.card)) {
+    title = @"Escrevendo";
+    line = @"O texto entra no campo ativo.";
+  } else if (const auto* idle = std::get_if<fala::CardIdle>(&picture_.card)) {
+    if (std::holds_alternative<fala::NoticeDelivered>(idle->notice)) {
+      title = @"Entregue";
+      meta = @"no campo ativo";
+      titleX = 35;
+      if (!picture_.front.empty()) {
+        line = utf(picture_.front.front().text.value());
+      }
+    } else if (std::holds_alternative<fala::NoticeHeld>(idle->notice) ||
+               std::holds_alternative<fala::NoticeColaDidNotEnter>(idle->notice)) {
+      title = @"Guardada";
+      meta = @"não entrou";
+      line = @"O texto ficou na bandeja.";
+      action = @"cola";
+      if (const auto* held = std::get_if<fala::NoticeHeld>(&idle->notice)) {
+        actionIdent_ = held->clip;
+      } else {
+        actionIdent_ = std::get<fala::NoticeColaDidNotEnter>(idle->notice).clip;
+      }
+    } else if (const auto* discarded = std::get_if<fala::NoticeDiscarded>(&idle->notice)) {
+      title = @"Descartada";
+      line = @"Nada entrou no campo ativo.";
+      if (discarded->why == fala::DiscardWhy::empty_audio) {
+        meta = @"áudio vazio";
+      } else if (discarded->why == fala::DiscardWhy::model_failed) {
+        meta = @"modelo";
+        action = @"Tentar de novo";
+        retry_ = YES;
+      } else {
+        meta = @"Esc";
+      }
+    } else if (std::holds_alternative<fala::NoticePassword>(idle->notice)) {
+      title = @"Campo de senha";
+      meta = @"sem tomada";
+      line = @"O Fala! não abre tomada aqui.";
+      titleX = 36;
+      titleY = 11.5;
+      lineY = 32;
+    }
+  }
+  FalaDrawText(title, titleX, titleY, FalaFont(12, 600, NO, NO), fala_ui::TitleInk(), 15, 0);
+  if (meta.length > 0) {
+    NSFont* metaFont = FalaFont(10.5, 400, NO, YES);
+    const CGFloat width = FalaMeasure(meta, metaFont, 0).width;
+    const CGFloat metaY = titleY > 11 ? 13 : 12.5;
+    FalaDrawText(meta, 225 - width, metaY, metaFont, [NSColor colorWithSRGBRed:0xF3 / 255.0 green:0xEE / 255.0 blue:0xE4 / 255.0 alpha:128.0 / 255.0], 12, 0);
+  }
+  if (line.length > 0) {
+    FalaDrawText(line, 13, lineY, FalaFont(11, 400, NO, NO),
+                 [NSColor colorWithSRGBRed:0xF3 / 255.0 green:0xEE / 255.0 blue:0xE4 / 255.0 alpha:163.0 / 255.0], 13, 0);
+  }
+  if (action.length > 0) {
+    NSFont* font = FalaFont(10.5, 400, NO, NO);
+    const CGFloat width = FalaMeasure(action, font, 0).width;
+    action_ = NSMakeRect(13, 54, width + 20, 24);
+    FalaStroke(FalaRound(action_, 5), [NSColor colorWithWhite:1 alpha:0.16], 1);
+    FalaDrawText(action, 23, 59.39, font,
+                 [NSColor colorWithSRGBRed:0xF3 / 255.0 green:0xEE / 255.0 blue:0xE4 / 255.0 alpha:204.0 / 255.0], 12, 0);
+  }
+}
+
+- (void)mouseUp:(NSEvent*)event {
+  const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+  if (!NSPointInRect(point, action_)) {
+    return;
+  }
+  if (retry_ && self.onRetry != nil) {
+    self.onRetry();
+    return;
+  }
+  if (actionIdent_ != 0 && self.onCola != nil) {
+    self.onCola(actionIdent_);
   }
 }
 
