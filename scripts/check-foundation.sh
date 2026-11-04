@@ -138,6 +138,7 @@ require(r"passa de (\d+) recortes", constant("kTetoClips"), "teto")
 require(r"A partir de (\d+) segundos", constant("kShowRemainingSeconds"), "contagem")
 require(r"aos (\d+) segundos a tomada termina", constant("kCeilingSeconds"), "teto da escuta")
 require(r"[Mm]enos de (\d+) ms", constant("kHoldMilliseconds"), "limiar de segura")
+require(r"por (\d+) segundos", constant("kUndoSeconds"), "desfazer")
 
 card = constant("kCardClips")
 words = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "três": 3, "tres": 3, "quatro": 4, "cinco": 5}

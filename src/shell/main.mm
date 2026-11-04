@@ -4,6 +4,7 @@
 #import <Carbon/Carbon.h>
 #import <QuartzCore/QuartzCore.h>
 
+#include "fala/limits.hpp"
 #include "fala/root.hpp"
 #include "ports/disk.hpp"
 #include "ports/permissions.hpp"
@@ -225,6 +226,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   BOOL permissionsSeen;
   std::string permissionsListed;
   NSTimer* pastedTimer;
+  NSTimer* trayTimer;
 }
 
 - (fala::Top&)top {
@@ -455,7 +457,66 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   [gatePanel orderOut:nil];
 }
 
+- (void)armTray:(NSTimeInterval)seconds commit:(BOOL)commit {
+  [trayTimer invalidate];
+  __weak FalaApp* weak = self;
+  trayTimer = [NSTimer scheduledTimerWithTimeInterval:seconds
+                                              repeats:NO
+                                                block:^(NSTimer*) {
+                                                  if (commit) {
+                                                    [weak commitErase];
+                                                  } else {
+                                                    [weak fillBandeja];
+                                                  }
+                                                }];
+}
+
+- (void)commitErase {
+  [trayTimer invalidate];
+  trayTimer = nil;
+  try {
+    fala::window_commit_delete(surfaces.window(), [self now]);
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+    return;
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
+    return;
+  }
+  if (bandeja.isVisible) {
+    [self fillBandeja];
+  }
+}
+
+- (void)undoErase {
+  [trayTimer invalidate];
+  trayTimer = nil;
+  try {
+    fala::window_undo(surfaces.window(), [self now]);
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+    [self recoverCard];
+    return;
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+    [self recoverCard];
+    return;
+  }
+  [self fillBandeja];
+}
+
 - (void)closeBandeja {
+  [trayTimer invalidate];
+  trayTimer = nil;
+  try {
+    fala::window_commit_delete(surfaces.window(), [self now]);
+  } catch (const std::exception& error) {
+    [self logFault:error.what()];
+  } catch (...) {
+    [self logFault:"erro inesperado"];
+  }
   [bandeja orderOut:nil];
 }
 
@@ -519,6 +580,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     return;
   }
   [self fillBandeja];
+  [self armTray:std::chrono::duration<double>(fala::Limits{}.copied()).count() commit:NO];
 }
 
 - (void)eraseClip:(uint64_t)ident {
@@ -534,6 +596,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     return;
   }
   [self fillBandeja];
+  [self armTray:std::chrono::duration<double>(fala::Limits{}.undo()).count() commit:YES];
 }
 
 - (void)applyShortcut:(fala::Key)key {
@@ -711,6 +774,9 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   };
   tray.onDelete = ^(uint64_t ident) {
     [weak eraseClip:ident];
+  };
+  tray.onUndo = ^{
+    [weak undoErase];
   };
   tray.onShortcut = ^{
     [weak armShortcut:nil];

@@ -263,6 +263,62 @@ void check_limits() {
   CHECK(limits.ceiling() > limits.show_remaining());
   CHECK(limits.teto() > limits.card());
   CHECK(limits.card() > 0);
+  CHECK(limits.undo() == std::chrono::seconds(5));
+  CHECK(limits.copied() == std::chrono::milliseconds(2600));
+}
+
+void check_undo() {
+  const fala::Limits limits;
+  Harness harness([&](Harness& self) {
+    self.clips.saved.push_back(fala::Clip{1, self.speech.make("antigo"), kT0});
+    self.clips.saved.push_back(fala::Clip{2, self.speech.make("novo"), kT0 + std::chrono::minutes(1)});
+  });
+  const auto opened = fala::window_view(harness.window(), kT0 + std::chrono::minutes(2));
+  CHECK(opened.rows.size() == 2);
+  CHECK(opened.rows[0].clip.id == 2);
+  auto gone = fala::window_delete(harness.window(), 1, kT0 + std::chrono::minutes(2));
+  CHECK(gone.rows.size() == 1);
+  CHECK(gone.rows[0].clip.id == 2);
+  CHECK(harness.clips.saved.size() == 2);
+  auto back = fala::window_undo(harness.window(), kT0 + std::chrono::minutes(2) + std::chrono::seconds(1));
+  CHECK(back.rows.size() == 2);
+  CHECK(back.rows[0].clip.id == 2);
+  CHECK(back.rows[1].clip.id == 1);
+  CHECK(harness.clips.saved.size() == 2);
+
+  Harness closed([&](Harness& self) {
+    self.clips.saved.push_back(fala::Clip{7, self.speech.make("fica"), kT0});
+  });
+  fala::window_delete(closed.window(), 7, kT0);
+  CHECK(closed.clips.saved.size() == 1);
+  auto shut = fala::window_commit_delete(closed.window(), kT0 + std::chrono::seconds(1));
+  CHECK(shut.rows.empty());
+  CHECK(closed.clips.saved.empty());
+
+  Harness expired([&](Harness& self) {
+    self.clips.saved.push_back(fala::Clip{8, self.speech.make("prazo"), kT0});
+  });
+  fala::window_delete(expired.window(), 8, kT0 + std::chrono::seconds(1));
+  CHECK(expired.clips.saved.size() == 1);
+  const auto later = kT0 + limits.prazo() + std::chrono::hours(1);
+  auto dropped = fala::window_view(expired.window(), later);
+  CHECK(dropped.rows.empty());
+  CHECK(dropped.notice == fala::TrayNotice::none);
+  CHECK(expired.clips.saved.empty());
+  auto refused = fala::window_undo(expired.window(), later + std::chrono::seconds(1));
+  CHECK(refused.rows.empty());
+  CHECK(expired.clips.saved.empty());
+
+  Harness timed([&](Harness& self) {
+    self.clips.saved.push_back(fala::Clip{9, self.speech.make("aviso"), kT0});
+  });
+  const auto started = kT0 + std::chrono::seconds(2);
+  fala::window_delete(timed.window(), 9, started);
+  CHECK(timed.clips.saved.size() == 1);
+  auto ended = fala::window_view(timed.window(), started + limits.undo());
+  CHECK(ended.rows.empty());
+  CHECK(ended.notice == fala::TrayNotice::none);
+  CHECK(timed.clips.saved.empty());
 }
 
 void check_audio_absent(const Harness& harness, const fala::TrayView& tray) {
@@ -614,7 +670,13 @@ void check_closed_paths(const fala::Limits& limits) {
     CHECK(fala::window_copy(harness.window(), id + 9) == fala::CopyResult::missing);
     auto gone = fala::window_delete(harness.window(), id, kT0 + std::chrono::milliseconds(4));
     CHECK(gone.rows.empty());
-    CHECK(harness.clips.saved.empty());
+    CHECK(gone.notice == fala::TrayNotice::erased);
+    CHECK(harness.clips.saved.size() == 1);
+    const auto kept = fala::window_undo(harness.window(), kT0 + std::chrono::milliseconds(5));
+    CHECK(kept.rows.size() == 1);
+    CHECK(kept.rows[0].clip.id == id);
+    CHECK(kept.notice == fala::TrayNotice::none);
+    CHECK(harness.clips.saved.size() == 1);
   }
   {
     Harness harness;
@@ -977,6 +1039,7 @@ void check_model_progress() {
 int main() {
   try {
     check_limits();
+    check_undo();
     check_model_progress();
     check_permissions_recheck();
     check_delivered();
@@ -993,6 +1056,8 @@ int main() {
       CHECK(tray.load()[0].text.value().find(kMarker) == std::string::npos);
       const auto id = tray.load()[0].id;
       fala::window_delete(harness.window(), id, kT0 + std::chrono::milliseconds(4));
+      CHECK(tray.load().size() == 1);
+      fala::window_commit_delete(harness.window(), kT0 + std::chrono::milliseconds(5));
       CHECK(tray.load().empty());
     }
     std::filesystem::remove_all(dir);

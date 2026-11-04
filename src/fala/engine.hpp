@@ -3,6 +3,8 @@
 #include "fala/limits.hpp"
 #include "fala/root.hpp"
 
+#include <optional>
+
 namespace fala {
 
 struct EngineLife;
@@ -17,6 +19,8 @@ class Engine : public Top, public TrayWindow, public Gate {
   TrayView view(Instant now) override;
   CopyResult copy(ClipId id) override;
   TrayView erase(ClipId id, Instant now) override;
+  TrayView undo(Instant now) override;
+  TrayView commit_erase(Instant now) override;
   TrayView set_shortcut(Key key, Instant now) override;
   Picture pull() override;
   FirstScreen first_screen() override;
@@ -33,6 +37,8 @@ class Engine : public Top, public TrayWindow, public Gate {
   void admit(Clip clip);
   const Clip* find(ClipId id) const;
   void prune(Instant now);
+  void release_held(Instant now);
+  void drop_held();
   std::vector<Clip> ranked(Instant now);
   std::set<Blocker> blockers(Source source) const;
   std::set<Key> listen_keys() const;
@@ -52,6 +58,15 @@ class Engine : public Top, public TrayWindow, public Gate {
   TakeId next_id_ = 1;
   bool model_armed_ = false;
   bool hold_permissions_ = false;
+  struct HeldErase {
+    Clip clip;
+    std::size_t index = 0;
+    Instant until{};
+  };
+  std::optional<HeldErase> held_;
+  TrayNotice notice_ = TrayNotice::none;
+  Instant notice_until_{};
+  bool copy_flash_ = false;
 };
 
 }  // namespace fala

@@ -15,6 +15,8 @@ inline constexpr auto kCardClips = 3;
 inline constexpr auto kShowRemainingSeconds = 25;
 inline constexpr auto kCeilingSeconds = 30;
 inline constexpr auto kHoldMilliseconds = 300;
+inline constexpr auto kUndoSeconds = 5;
+inline constexpr auto kCopiedMilliseconds = 2600;
 
 class Limits {
  public:
@@ -24,6 +26,8 @@ class Limits {
   Duration show_remaining() const { return std::chrono::seconds(kShowRemainingSeconds); }
   Duration ceiling() const { return std::chrono::seconds(kCeilingSeconds); }
   Duration hold() const { return std::chrono::milliseconds(kHoldMilliseconds); }
+  Duration undo() const { return std::chrono::seconds(kUndoSeconds); }
+  Duration copied() const { return std::chrono::milliseconds(kCopiedMilliseconds); }
 };
 
 }  // namespace fala

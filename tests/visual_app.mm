@@ -111,6 +111,12 @@ fala::Picture cardPicture(const std::string& nome) {
 fala::TrayView trayFor(const std::string& nome) {
   fala::TrayView tray;
   tray.shortcut = fala::Key{kVK_RightOption};
+  if (nome == "bandeja aviso copiado") {
+    tray.notice = fala::TrayNotice::copied;
+  }
+  if (nome == "bandeja aviso apagado") {
+    tray.notice = fala::TrayNotice::erased;
+  }
   if (nome == "bandeja vazia") {
     return tray;
   }
@@ -199,7 +205,7 @@ int main() {
         view = tray;
       } else if (trayState(nome)) {
         FalaTrayView* tray = [[FalaTrayView alloc] initWithFrame:NSZeroRect];
-        [tray setTray:trayFor("bandeja com recortes")];
+        [tray setTray:trayFor(nome)];
         size = [tray fittedSize];
         view = tray;
       } else if (gateState(nome)) {

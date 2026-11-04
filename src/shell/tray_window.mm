@@ -54,7 +54,17 @@ struct TrayMetrics {
   BOOL empty = YES;
 };
 
-TrayMetrics metrics(NSUInteger rows) {
+CGFloat toastExtra(fala::TrayNotice notice) {
+  if (notice == fala::TrayNotice::copied) {
+    return 34;
+  }
+  if (notice == fala::TrayNotice::erased) {
+    return 38;
+  }
+  return 0;
+}
+
+TrayMetrics metrics(NSUInteger rows, fala::TrayNotice notice) {
   TrayMetrics out;
   out.empty = rows == 0;
   const CGFloat headBottom = 57 + 23.2 + 3 + 16.5;
@@ -64,7 +74,7 @@ TrayMetrics metrics(NSUInteger rows) {
   } else {
     contentEnd = headBottom + 9 + static_cast<CGFloat>(rows) * 54.5;
   }
-  out.barY = contentEnd + 13;
+  out.barY = contentEnd + 13 + toastExtra(notice);
   out.fineY = out.barY + 46 + 10;
   out.height = std::lround(out.fineY + 11 + 17 + 1);
   return out;
@@ -82,6 +92,7 @@ struct RowHit {
   BOOL ready_;
   NSRect close_;
   NSRect shortcut_;
+  NSRect undo_;
   std::vector<RowHit> copies_;
   std::vector<RowHit> deletes_;
 }
@@ -102,7 +113,8 @@ struct RowHit {
 
 - (NSSize)fittedSize {
   const auto rows = ready_ ? tray_.rows.size() : 0;
-  return NSMakeSize(fala_ui::kTrayW, metrics(rows).height);
+  const auto notice = ready_ ? tray_.notice : fala::TrayNotice::none;
+  return NSMakeSize(fala_ui::kTrayW, metrics(rows, notice).height);
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
@@ -111,17 +123,20 @@ struct RowHit {
   wipe(self.bounds);
   copies_.clear();
   deletes_.clear();
-  const TrayMetrics box = metrics(ready_ ? tray_.rows.size() : 0);
+  undo_ = NSZeroRect;
+  const auto notice = ready_ ? tray_.notice : fala::TrayNotice::none;
+  const TrayMetrics box = metrics(ready_ ? tray_.rows.size() : 0, notice);
   close_ = FalaDrawChrome(self.bounds, @"BANDEJA");
   NSFont* heading = FalaFont(20, 650, NO, NO);
   FalaDrawText(@"Bandeja", 22, 57, heading, fala_ui::Heading(), 23.2, -0.36);
-  FalaDrawText(@"Recortes prontos para a cola.", 22, 82.7, FalaFont(11, 400, NO, NO), fala_ui::TraySub(), 16.5, 0);
+  FalaDrawText(@"Recortes prontos para colar.", 22, 84.19, FalaFont(11, 400, NO, NO), fala_ui::TraySub(), 16.5, 0);
   [self drawChips];
   if (box.empty) {
     [self drawEmpty];
   } else {
     [self drawRows];
   }
+  [self drawToast:box.barY];
   [self drawShortcut:box.barY];
   NSFont* fineFont = FalaFont(9.5, 400, NO, NO);
   NSString* fine = [NSString stringWithFormat:@"Teto de %d recortes · prazo de %d h.", fala::kTetoClips, fala::kPrazoHours];
@@ -182,6 +197,26 @@ struct RowHit {
   }
 }
 
+- (void)drawToast:(CGFloat)barY {
+  if (tray_.notice == fala::TrayNotice::none) {
+    return;
+  }
+  const BOOL erased = tray_.notice == fala::TrayNotice::erased;
+  const CGFloat extra = erased ? 38 : 34;
+  const CGFloat textY = barY - extra + (erased ? 4 : 2);
+  const NSRect toast = NSMakeRect(22, textY - 7, NSWidth(self.bounds) - 44, erased ? 30 : 26);
+  FalaFill(FalaRound(toast, 7), fala_ui::Hex(0x26221B));
+  NSFont* font = FalaFont(10.5, 400, NO, NO);
+  NSString* text = erased ? @"Recorte apagado." : @"Recorte copiado.";
+  FalaDrawText(text, 32, textY, font, fala_ui::Hex(0xF2ECDF), 12, 0);
+  if (!erased) {
+    return;
+  }
+  NSFont* action = FalaFont(10.5, 600, NO, NO);
+  FalaDrawText(@"Desfazer", 391.17, textY, action, fala_ui::EmberStrong(), 12, 0);
+  undo_ = NSMakeRect(385, textY - 4, 70, 20);
+}
+
 - (void)drawShortcut:(CGFloat)barY {
   const NSRect bar = NSMakeRect(22, barY, NSWidth(self.bounds) - 44, 46);
   FalaFill(FalaRound(bar, 9), fala_ui::ShortcutBar());
@@ -190,17 +225,24 @@ struct RowHit {
   NSFont* labelFont = FalaFont(11, 400, NO, NO);
   FalaDrawText(@"Atalho", 34, barY + 16, labelFont, fala_ui::ChipInk(), 13, 0);
   NSString* name = FalaKeyName(tray_.shortcut.value);
+  if ([name isEqualToString:@"Option direita"]) {
+    name = @"⌥ direita";
+  } else if ([name isEqualToString:@"Option esquerda"]) {
+    name = @"⌥ esquerda";
+  }
   NSFont* keyFont = FalaFont(9.5, 400, NO, NO);
   const CGFloat keyW = std::max(26.0, std::ceil(FalaMeasure(name, keyFont, 0).width + 12));
-  const CGFloat labelW = FalaMeasure(@"Atalho", labelFont, 0).width;
-  shortcut_ = NSMakeRect(34 + labelW + 9, barY + 12.5, keyW, 20);
+  shortcut_ = NSMakeRect(77.3, barY + 12.5, keyW, 20);
   FalaFill(FalaRound(shortcut_, 4), fala_ui::Keycap());
   FalaStroke(FalaRound(NSInsetRect(shortcut_, 0.5, 0.5), 3.5),
              [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.14], 1);
-  // O miolo medido fica 1 pt à esquerda do texto do Chrome, com a cápsula no lugar.
-  NSRect textBox = shortcut_;
-  textBox.origin.x += 1;
-  FalaDrawCentered(name, textBox, keyFont, fala_ui::KeyInk(), 0);
+  FalaDrawText(name, 83.3, barY + 17.5, keyFont, fala_ui::KeyInk(), 11, 0);
+  const NSRect seg = NSMakeRect(332.92, barY + 12, 107, 26);
+  FalaFill(FalaRound(seg, 6), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.09]);
+  const NSRect pressed = NSMakeRect(382.42, barY + 14, 53.5, 22);
+  FalaFill(FalaRound(pressed, 4), fala_ui::Keycap());
+  FalaDrawText(@"Toque", 343.92, barY + 16.5, FalaFont(10, 400, NO, NO), fala_ui::ChipInk(), 12, 0);
+  FalaDrawText(@"Segura", 393.42, barY + 16.5, FalaFont(10, 600, NO, NO), fala_ui::Hex(0x2B261F), 12, 0);
 }
 
 - (void)mouseDown:(NSEvent*)event {
@@ -214,6 +256,10 @@ struct RowHit {
   const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
   if (NSPointInRect(point, close_) && self.onClose != nil) {
     self.onClose();
+    return;
+  }
+  if (NSPointInRect(point, undo_) && self.onUndo != nil) {
+    self.onUndo();
     return;
   }
   if (NSPointInRect(point, shortcut_) && self.onShortcut != nil) {

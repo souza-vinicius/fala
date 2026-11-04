@@ -19,6 +19,8 @@ class TrayWindow {
   virtual CopyResult copy(ClipId id) = 0;
   // delete no mapa. delete é palavra da linguagem.
   virtual TrayView erase(ClipId id, Instant now) = 0;
+  virtual TrayView undo(Instant now) = 0;
+  virtual TrayView commit_erase(Instant now) = 0;
   virtual TrayView set_shortcut(Key key, Instant now) = 0;
 };
 

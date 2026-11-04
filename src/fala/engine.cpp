@@ -259,7 +259,18 @@ Picture Engine::cola(ClipId id, Instant now) {
 TrayView Engine::view(Instant now) {
   Depth depth(depth_);
   advance(now);
+  if (copy_flash_) {
+    notice_ = TrayNotice::copied;
+    notice_until_ = now + limits_.copied();
+    copy_flash_ = false;
+  } else if (notice_ == TrayNotice::copied && now >= notice_until_) {
+    notice_ = TrayNotice::none;
+  }
+  if (notice_ == TrayNotice::erased && !held_) {
+    notice_ = TrayNotice::none;
+  }
   TrayView out;
+  out.notice = notice_;
   out.shortcut = state_.shortcut;
   out.listen = listen_keys();
   for (const auto& clip : ranked(now)) {
@@ -275,22 +286,58 @@ TrayView Engine::view(Instant now) {
 CopyResult Engine::copy(ClipId id) {
   Depth depth(depth_);
   advance(now_);
+  if (held_) {
+    drop_held();
+    prune(now_);
+  }
   const Clip* clip = find(id);
   if (clip == nullptr) {
     return CopyResult::missing;
   }
   deps_.pasteboard->replace(clip->text);
+  copy_flash_ = true;
   return CopyResult::replaced;
 }
 
 TrayView Engine::erase(ClipId id, Instant now) {
   Depth depth(depth_);
   advance(now);
+  if (held_) {
+    drop_held();
+  }
   auto& clips = state_.tray.clips;
-  clips.erase(std::remove_if(clips.begin(), clips.end(),
-                             [id](const Clip& clip) { return clip.id == id; }),
-              clips.end());
-  prune(now);
+  const auto found = std::find_if(clips.begin(), clips.end(),
+                                  [id](const Clip& clip) { return clip.id == id; });
+  if (found == clips.end()) {
+    return view(now);
+  }
+  const auto index = static_cast<std::size_t>(found - clips.begin());
+  held_ = HeldErase{*found, index, now + limits_.undo()};
+  clips.erase(found);
+  copy_flash_ = false;
+  notice_ = TrayNotice::erased;
+  notice_until_ = held_->until;
+  return view(now);
+}
+
+TrayView Engine::undo(Instant now) {
+  Depth depth(depth_);
+  advance(now);
+  if (held_) {
+    auto& clips = state_.tray.clips;
+    const auto index = std::min(held_->index, clips.size());
+    clips.insert(clips.begin() + static_cast<std::ptrdiff_t>(index), held_->clip);
+    held_.reset();
+    notice_ = TrayNotice::none;
+  }
+  return view(now);
+}
+
+TrayView Engine::commit_erase(Instant now) {
+  Depth depth(depth_);
+  advance(now);
+  drop_held();
+  notice_ = TrayNotice::none;
   return view(now);
 }
 
@@ -542,7 +589,33 @@ const Clip* Engine::find(ClipId id) const {
   return nullptr;
 }
 
+void Engine::release_held(Instant now) {
+  if (!held_) {
+    return;
+  }
+  const bool expired = age(now, held_->clip.born) >= limits_.prazo();
+  const bool due = now >= held_->until;
+  if (!expired && !due) {
+    return;
+  }
+  held_.reset();
+  if (notice_ == TrayNotice::erased) {
+    notice_ = TrayNotice::none;
+  }
+}
+
+void Engine::drop_held() {
+  if (!held_) {
+    return;
+  }
+  held_.reset();
+  if (notice_ == TrayNotice::erased) {
+    notice_ = TrayNotice::none;
+  }
+}
+
 void Engine::prune(Instant now) {
+  release_held(now);
   auto& clips = state_.tray.clips;
   clips.erase(std::remove_if(clips.begin(), clips.end(),
                              [&](const Clip& clip) { return age(now, clip.born) >= limits_.prazo(); }),
@@ -551,7 +624,12 @@ void Engine::prune(Instant now) {
   while (clips.size() > limits_.teto()) {
     clips.pop_back();
   }
-  deps_.clips->replace_all(clips);
+  auto stored = clips;
+  if (held_) {
+    const auto index = std::min(held_->index, stored.size());
+    stored.insert(stored.begin() + static_cast<std::ptrdiff_t>(index), held_->clip);
+  }
+  deps_.clips->replace_all(stored);
 }
 
 std::vector<Clip> Engine::ranked(Instant now) {

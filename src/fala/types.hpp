@@ -128,10 +128,13 @@ struct Row {
   Duration remaining{};
 };
 
+enum class TrayNotice { none, copied, erased };
+
 struct TrayView {
   std::vector<Row> rows;
   Key shortcut{};
   std::set<Key> listen;
+  TrayNotice notice = TrayNotice::none;
 };
 
 enum class CopyResult { replaced, missing };
