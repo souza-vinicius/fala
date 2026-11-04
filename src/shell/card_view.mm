@@ -699,14 +699,19 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   NSString* count = [NSString stringWithFormat:@"%d de 2 concedidas", granted];
   FalaDrawText(count, 25, 282.19, FalaFont(10, 400, NO, NO), fala_ui::Hex(0x8A7F6E), 12, 0);
   const BOOL enabled = granted == 2;
-  pull_ = NSMakeRect(300, 273, 100, 32);
+  NSFont* continuarFont = FalaFont(12, 600, NO, NO);
+  NSString* continuar = @"Continuar";
+  const CGFloat continuarW = FalaMeasure(continuar, continuarFont, 0).width;
+  const CGFloat buttonW = continuarW + 28;
+  const CGFloat buttonX = 399 - buttonW;
+  pull_ = NSMakeRect(buttonX, 273, buttonW, 32);
   pullOn_ = enabled;
   if (enabled) {
     FalaFill(FalaRound(pull_, 7), fala_ui::Hex(0x211D17));
   } else {
     FalaFill(FalaRound(pull_, 7), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.13]);
   }
-  FalaDrawText(@"Continuar", 326.84, 280.69, FalaFont(12, 600, NO, NO),
+  FalaDrawText(continuar, buttonX + 14, 280.69, continuarFont,
                enabled ? fala_ui::Hex(0xF7F2E8) : fala_ui::Hex(0x9D9280), 14, 0);
 }
 
@@ -756,7 +761,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
 }
 
 - (void)drawHudTyping {
-  const CGFloat y = 16.5;
+  const CGFloat y = 19;
   const CGFloat x0 = NSWidth(self.bounds) - 13 - 18;
   for (int index = 0; index < 3; ++index) {
     CGFloat opacity = 1;
@@ -785,7 +790,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
       opacity = 1 - amount * 0.55;
       scale = 1 - amount * 0.22;
     }
-    dot(NSMakeRect(13, 15.5, 6, 6), fala_ui::Ember(), opacity, scale);
+    dot(NSMakeRect(13, 16, 6, 6), fala_ui::Ember(), opacity, scale);
   }
   if (writing) {
     [self drawHudTyping];
@@ -799,9 +804,9 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   } else if (std::holds_alternative<fala::NoticeHeld>(idle->notice) ||
              std::holds_alternative<fala::NoticeColaDidNotEnter>(idle->notice) ||
              std::holds_alternative<fala::NoticeDiscarded>(idle->notice)) {
-    dot(NSMakeRect(13, 15.5, 6, 6), alpha(fala_ui::Cream(), 0.34), 1, 1);
+    dot(NSMakeRect(13, 16, 6, 6), alpha(fala_ui::Cream(), 0.34), 1, 1);
   } else if (std::holds_alternative<fala::NoticePassword>(idle->notice)) {
-    FalaLock(NSMakeRect(13, 11, 16, 16));
+    FalaLock(NSMakeRect(13, 10.5, 16, 16));
   }
 }
 

@@ -1,6 +1,8 @@
 #import "shell/menu_bar.h"
 
 #import "shell/draw.h"
+
+#include <algorithm>
 #import "shell/tokens.h"
 #import "surfaces/notch.hpp"
 
@@ -139,7 +141,17 @@ NSString* keyName(const fala::Picture& picture) {
   pasteOff_ = picture_.tray_count == 0 && picture_.front.empty();
   const CGFloat itemAlpha = 219.0 / 255.0;
   FalaDrawText(listen, 15, 65.36, FalaFont(12, 400, NO, NO), creamAlpha(listenOff_ ? itemAlpha * 0.38 : itemAlpha), 15, 0);
-  FalaDrawText(keyName(picture_), 204.45, 67.86, FalaFont(8.5, 400, NO, NO), creamAlpha(168.0 / 255.0), 10, 0);
+  NSString* key = keyName(picture_);
+  NSFont* keyFont = FalaFont(8.5, 400, NO, NO);
+  const CGFloat keyTextW = FalaMeasure(key, keyFont, 0).width;
+  const CGFloat keyTextX = 204.45;
+  const CGFloat keyTextY = 67.86;
+  const NSRect keycap = NSMakeRect(keyTextX - 7, keyTextY - 4, std::max(24.0, keyTextW + 14), 18);
+  FalaFill(FalaRound(keycap, 4), [NSColor colorWithWhite:1 alpha:0.07]);
+  FalaStroke(FalaRound(NSInsetRect(keycap, 0.5, 0.5), 3.5), [NSColor colorWithWhite:1 alpha:0.14], 1);
+  FalaFillRect(NSMakeRect(NSMinX(keycap) + 3, NSMaxY(keycap), NSWidth(keycap) - 6, 1),
+               [NSColor colorWithWhite:0 alpha:0.35]);
+  FalaDrawText(key, keyTextX, keyTextY, keyFont, creamAlpha(168.0 / 255.0), 10, 0);
   FalaDrawText(@"Colar último recorte", 15, 93.86, FalaFont(12, 400, NO, NO),
                creamAlpha(pasteOff_ ? itemAlpha * 0.38 : itemAlpha), 15, 0);
   FalaDrawText(@"Abrir bandeja", 15, 120.86, FalaFont(12, 400, NO, NO), creamAlpha(itemAlpha), 15, 0);
