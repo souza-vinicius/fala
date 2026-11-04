@@ -25,6 +25,9 @@
 @property (nonatomic, copy) void (^onPull)(void);
 @property (nonatomic, copy) void (^onLine)(fala::Blocker blocker);
 @property (nonatomic, copy) void (^onClose)(void);
+@property (nonatomic, copy) void (^onReopen)(void);
+// A leitura do monitoramento ficou na abertura. O botão só entra nesse caso.
+@property (nonatomic) BOOL offersReopen;
 - (void)setPicture:(const fala::Picture&)picture;
 - (NSSize)fittedSize;
 - (BOOL)showsGate;

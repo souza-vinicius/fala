@@ -504,6 +504,8 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   NSRect pull_;
   BOOL pullOn_;
   NSRect close_;
+  NSRect reopen_;
+  BOOL reopenOn_;
   std::vector<LineHit> lines_;
 }
 
@@ -531,7 +533,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   }
   const GateKind kind = gateKind(picture_);
   if (kind == GateKind::permissions) {
-    return NSMakeSize(fala_ui::kPermsW, 380);
+    return NSMakeSize(fala_ui::kPermsW, self.offersReopen ? 444 : 380);
   }
   if (kind == GateKind::ready) {
     return NSMakeSize(fala_ui::kDownloadW, 331);
@@ -547,6 +549,7 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   prepare();
   wipe(self.bounds);
   pullOn_ = NO;
+  reopenOn_ = NO;
   lines_.clear();
   if (![self showsGate]) {
     return;
@@ -713,6 +716,19 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   }
   FalaDrawText(@"Continuar", 326.84, 335.69, FalaFont(12, 600, NO, NO),
                enabled ? fala_ui::Hex(0xF7F2E8) : fala_ui::Hex(0x9D9280), 14, 0);
+  if (!self.offersReopen) {
+    return;
+  }
+  FalaDrawText(@"O Monitoramento de entrada ainda é o da abertura.", 25, 368, FalaFont(10.5, 400, NO, NO),
+               fala_ui::Hex(0x8A7F6E), 14, 0);
+  NSString* reopen = @"Abrir de novo";
+  NSFont* button = FalaFont(12, 600, NO, NO);
+  const CGFloat textWidth = FalaMeasure(reopen, button, 0).width;
+  const CGFloat buttonWidth = textWidth + 28;
+  reopen_ = NSMakeRect(25, 390, buttonWidth, 32);
+  reopenOn_ = YES;
+  FalaFill(FalaRound(reopen_, 7), fala_ui::Hex(0x211D17));
+  FalaDrawText(reopen, NSMinX(reopen_) + (buttonWidth - textWidth) / 2, 397.69, button, fala_ui::Hex(0xF7F2E8), 14, 0);
 }
 
 - (void)mouseDown:(NSEvent*)event {
@@ -726,6 +742,10 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
   const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
   if (NSPointInRect(point, close_) && self.onClose != nil) {
     self.onClose();
+    return;
+  }
+  if (reopenOn_ && NSPointInRect(point, reopen_) && self.onReopen != nil) {
+    self.onReopen();
     return;
   }
   if (pullOn_ && NSPointInRect(point, pull_) && self.onPull != nil) {

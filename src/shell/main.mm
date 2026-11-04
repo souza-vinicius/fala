@@ -109,6 +109,11 @@ bool snippetCard(const fala::Picture& picture) {
   return idle != nullptr && std::holds_alternative<fala::NoticeNone>(idle->notice) && !picture.front.empty();
 }
 
+bool inputMonitoringMissing(const fala::Picture& picture) {
+  const auto* blocked = std::get_if<fala::GateBlocked>(&picture.gate);
+  return blocked != nullptr && blocked->missing.count(fala::Blocker::input_monitoring) != 0;
+}
+
 std::string permissionGap(const fala::Picture& picture) {
   const auto* blocked = std::get_if<fala::GateBlocked>(&picture.gate);
   std::string line;
@@ -270,6 +275,8 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   BOOL recovering;
   BOOL permissionsSeen;
   std::string permissionsListed;
+  BOOL awaitingSettings;
+  BOOL offerReopen;
   NSTimer* pastedTimer;
   NSTimer* trayTimer;
 }
@@ -314,6 +321,12 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
   if (shortcutReady(picture) && tapPort == nullptr) {
     [self installTap];
+  }
+  if (!inputMonitoringMissing(picture)) {
+    offerReopen = NO;
+  }
+  if (gate != nil) {
+    gate.offersReopen = offerReopen && inputMonitoringMissing(picture);
   }
   [gate setPicture:picture];
   if ([gate showsGate]) {
@@ -566,25 +579,65 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   [self pullModel];
 }
 
+- (void)reopenFala {
+  NSURL* url = NSBundle.mainBundle.bundleURL;
+  if (url == nil) {
+    return;
+  }
+  const pid_t current = NSProcessInfo.processInfo.processIdentifier;
+  NSWorkspaceOpenConfiguration* config = [NSWorkspaceOpenConfiguration configuration];
+  config.createsNewApplicationInstance = YES;
+  [NSWorkspace.sharedWorkspace openApplicationAtURL:url
+                                      configuration:config
+                                  completionHandler:^(NSRunningApplication* app, NSError*) {
+                                    if (app == nil || app.processIdentifier == current) {
+                                      return;
+                                    }
+                                    dispatch_async(dispatch_get_main_queue(), ^{
+                                      [NSApp terminate:nil];
+                                    });
+                                  }];
+}
+
+- (void)showReopenOffer {
+  if (gate == nil) {
+    return;
+  }
+  const BOOL show = offerReopen && inputMonitoringMissing(shown);
+  if (gate.offersReopen == show) {
+    return;
+  }
+  gate.offersReopen = show;
+  [gate setNeedsDisplay:YES];
+  if ([gate showsGate]) {
+    [self placeGate:[gate fittedSize]];
+  }
+}
+
 - (void)openBlocker:(fala::Blocker)blocker {
   const auto* blocked = std::get_if<fala::GateBlocked>(&shown.gate);
   const bool missing = blocked != nullptr && blocked->missing.count(blocker) != 0;
+  bool opened = false;
   if (!missing) {
     fala::reveal_permission(blocker);
-    return;
+    opened = blocker != fala::Blocker::model;
+  } else {
+    switch (blocker) {
+      case fala::Blocker::microphone:
+        opened = fala::request_microphone();
+        break;
+      case fala::Blocker::accessibility:
+        opened = fala::request_accessibility();
+        break;
+      case fala::Blocker::input_monitoring:
+        opened = fala::request_input_monitoring();
+        break;
+      case fala::Blocker::model:
+        return;
+    }
   }
-  switch (blocker) {
-    case fala::Blocker::microphone:
-      fala::request_microphone();
-      return;
-    case fala::Blocker::accessibility:
-      fala::request_accessibility();
-      return;
-    case fala::Blocker::input_monitoring:
-      fala::request_input_monitoring();
-      return;
-    case fala::Blocker::model:
-      return;
+  if (opened) {
+    awaitingSettings = YES;
   }
 }
 
@@ -947,6 +1000,9 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   gate.onClose = ^{
     [weak closeGate];
   };
+  gate.onReopen = ^{
+    [weak reopenFala];
+  };
   gatePanel = [[FalaPaperPanel alloc] initWithContentRect:gate.frame
                                                 styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                                   backing:NSBackingStoreBuffered
@@ -1103,6 +1159,15 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     return;
   }
   [self attempt:^fala::Picture { return surfaces.gate().recheck(); }];
+  if (!awaitingSettings) {
+    return;
+  }
+  awaitingSettings = NO;
+  if (!inputMonitoringMissing(shown)) {
+    return;
+  }
+  offerReopen = YES;
+  [self showReopenOffer];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)sender hasVisibleWindows:(BOOL)flag {

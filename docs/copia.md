@@ -74,6 +74,12 @@ Continuar
 
 Com duas já concedidas, a contagem é 2 de 3 concedidas. Continuar só habilita com 3 de 3.
 
+Quando o Fala! volta dos Ajustes e o Monitoramento de entrada ainda falta:
+
+O Monitoramento de entrada ainda é o da abertura.
+
+Abrir de novo
+
 ## Ouvindo
 
 Ouvindo

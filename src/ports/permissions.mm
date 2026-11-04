@@ -37,29 +37,35 @@ void open_pane(NSString* anchor) {
 
 }  // namespace
 
-void request_microphone() {
+bool request_microphone() {
   const AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
   if (status == AVAuthorizationStatusNotDetermined) {
     [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL) {}];
-    return;
+    return false;
   }
   if (status == AVAuthorizationStatusDenied || status == AVAuthorizationStatusRestricted) {
     open_pane(@"Privacy_Microphone");
+    return true;
   }
+  return false;
 }
 
-void request_accessibility() {
+bool request_accessibility() {
   NSDictionary* options = @{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES};
   const BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
   if (!trusted) {
     open_pane(@"Privacy_Accessibility");
+    return true;
   }
+  return false;
 }
 
-void request_input_monitoring() {
+bool request_input_monitoring() {
   if (!IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)) {
     open_pane(@"Privacy_ListenEvent");
+    return true;
   }
+  return false;
 }
 
 void reveal_permission(Blocker blocker) {
