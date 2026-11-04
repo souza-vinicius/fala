@@ -19,6 +19,7 @@ class MtmdSpeech : public Speech {
   int loads() const;
   double load_seconds() const;
   std::string last_raw() const;
+  void set_thinking(bool enabled);
 
  private:
   struct Impl;

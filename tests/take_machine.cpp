@@ -70,6 +70,17 @@ class SilentSpeech : public fala::Speech {
   void abandon(fala::Cancel) override {}
 };
 
+class SlotMic : public fala::Mic {
+ public:
+  void arm(fala::Audio audio) { audio_ = std::move(audio); }
+  void start() override {}
+  fala::Audio stop() override { return audio_; }
+  bool silent(const fala::Audio& audio) override { return fala::samples_silent(audio); }
+
+ private:
+  fala::Audio audio_;
+};
+
 class CorpusMic : public fala::Mic {
  public:
   explicit CorpusMic(std::vector<fala::Audio> audios) : audios_(std::move(audios)) {}
@@ -163,7 +174,7 @@ std::string read_line(int fd) {
   return line;
 }
 
-FieldHost open_host() {
+FieldHost open_host(bool longo = false) {
   int in_pipe[2] = {-1, -1};
   int out_pipe[2] = {-1, -1};
   pipe(in_pipe);
@@ -175,7 +186,10 @@ FieldHost open_host() {
   posix_spawn_file_actions_addclose(&actions, in_pipe[1]);
   posix_spawn_file_actions_addclose(&actions, out_pipe[0]);
   pid_t pid = -1;
-  char* argv[] = {const_cast<char*>("./tests/field_host"), nullptr};
+  char* argv[] = {const_cast<char*>("./tests/field_host"), const_cast<char*>("longo"), nullptr};
+  if (!longo) {
+    argv[1] = nullptr;
+  }
   posix_spawn(&pid, "./tests/field_host", &actions, nullptr, argv, environ);
   posix_spawn_file_actions_destroy(&actions);
   close(in_pipe[0]);
@@ -246,6 +260,29 @@ std::string focused_value() {
   AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute, (CFTypeRef*)&focused);
   CFRelease(app);
   if (focused == nullptr) {
+    return {};
+  }
+  CFTypeRef value = nullptr;
+  std::string text;
+  if (AXUIElementCopyAttributeValue(focused, kAXValueAttribute, &value) == kAXErrorSuccess) {
+    text = cf_string(value);
+    if (value != nullptr) {
+      CFRelease(value);
+    }
+  }
+  CFRelease(focused);
+  return text;
+}
+
+std::string host_field_value(pid_t pid) {
+  AXUIElementRef app = AXUIElementCreateApplication(pid);
+  if (app == nullptr) {
+    return {};
+  }
+  AXUIElementRef focused = nullptr;
+  const AXError error = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute, (CFTypeRef*)&focused);
+  CFRelease(app);
+  if (error != kAXErrorSuccess || focused == nullptr) {
     return {};
   }
   CFTypeRef value = nullptr;
@@ -743,11 +780,138 @@ void check_corpus_take(const std::filesystem::path& models) {
   std::filesystem::remove_all(dir);
 }
 
+void check_compare(const std::filesystem::path& models) {
+  const char* names[] = {"curto-deploy.wav", "curto-review.wav", "teto.wav", "vazio.wav"};
+  FieldHost host = open_host(true);
+  show_host(host, "empty");
+  CHECK(wait_front(host.pid));
+  const auto dir = std::filesystem::temp_directory_path() / "fala-comparar";
+  std::filesystem::remove_all(dir);
+  fala::Machine machine{models, dir, "fala.teste.comparar"};
+  CHECK(machine.models.ready());
+  const auto loaded = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+  while (machine.speech.loads() == 0 && std::chrono::steady_clock::now() < loaded) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  CHECK(machine.speech.loads() == 1);
+  std::cout << "comparar carga " << machine.speech.load_seconds() << " s" << std::endl;
+  SlotMic mic;
+  auto deps = machine.deps();
+  deps.mic = &mic;
+  std::atomic<bool> hold{true};
+  std::thread focus([&] {
+    while (hold.load()) {
+      activate_process(static_cast<int>(host.pid));
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+  });
+  struct ReleaseFocus {
+    std::atomic<bool>& hold;
+    std::thread& focus;
+    ~ReleaseFocus() {
+      hold = false;
+      if (focus.joinable()) {
+        focus.join();
+      }
+    }
+  } release{hold, focus};
+  std::mutex paint_mu;
+  fala::Picture painted;
+  auto surfaces = fala::open(deps, [&](const fala::Picture& picture) {
+    std::lock_guard<std::mutex> lock(paint_mu);
+    painted = picture;
+  });
+  struct Row {
+    double ms = -1;
+    const char* state = "aberta";
+    std::string field;
+  };
+  auto one = [&](const char* mode, const char* name, fala::Instant now) {
+    show_host(host, "empty");
+    {
+      std::lock_guard<std::mutex> lock(paint_mu);
+      painted = {};
+    }
+    surfaces.top().gesture(fala::Source::notch(), fala::Edge::down, now);
+    surfaces.top().gesture(fala::Source::notch(), fala::Edge::up, now + std::chrono::milliseconds(1));
+    const auto ended = std::chrono::steady_clock::now();
+    const auto writing =
+        surfaces.top().gesture(fala::Source::notch(), fala::Edge::down, now + std::chrono::milliseconds(2));
+    Row row;
+    if (discarded(writing)) {
+      row.state = "descartada";
+      row.field = host_field_value(host.pid);
+      row.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ended).count();
+      std::cout << "comparar " << mode << " " << name << " " << row.ms << " ms " << row.state
+                << " marca=nao bruto=0 texto " << row.field << std::endl;
+      return row;
+    }
+    CHECK(std::holds_alternative<fala::CardWriting>(writing.card));
+    const auto deadline = ended + std::chrono::seconds(180);
+    while (std::chrono::steady_clock::now() < deadline) {
+      show_host(host, "foco");
+      CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+      bool stopped = false;
+      {
+        std::lock_guard<std::mutex> lock(paint_mu);
+        stopped = delivered(painted) || held(painted) || discarded(painted);
+        if (stopped) {
+          if (delivered(painted)) {
+            row.state = "entregue";
+          } else if (held(painted)) {
+            row.state = "guardada";
+          } else {
+            row.state = "descartada";
+          }
+        }
+      }
+      if (!stopped) {
+        continue;
+      }
+      row.field = host_field_value(host.pid);
+      if (std::string(row.state) == "entregue" && row.field.empty()) {
+        continue;
+      }
+      row.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ended).count();
+      break;
+    }
+    const auto raw = machine.speech.last_raw();
+    const bool mark = raw.find("<channel|>") != std::string::npos;
+    std::cout << "comparar " << mode << " " << name << " " << row.ms << " ms " << row.state << " marca="
+              << (mark ? "sim" : "nao") << " bruto=" << raw.size() << " texto " << row.field << std::endl;
+    return row;
+  };
+  fala::Instant now = kT0;
+  const char* modes[] = {"ligado", "desligado"};
+  for (const char* mode : modes) {
+    machine.speech.set_thinking(std::string(mode) == "ligado");
+    for (const char* name : names) {
+      mic.arm(corpus_pcm(name));
+      auto row = one(mode, name, now);
+      now += std::chrono::seconds(40);
+      if (std::string(row.state) == "guardada") {
+        mic.arm(corpus_pcm(name));
+        row = one(mode, name, now);
+        std::cout << "comparar retentativa " << mode << " " << name << std::endl;
+        now += std::chrono::seconds(40);
+      }
+    }
+  }
+  CHECK(machine.speech.loads() == 1);
+  std::filesystem::remove_all(dir);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   try {
     const auto home = std::getenv("HOME") == nullptr ? std::filesystem::path() : std::filesystem::path(std::getenv("HOME"));
+    if (argc > 1 && std::string(argv[1]) == "comparar") {
+      const auto models = argc > 2 ? std::filesystem::path(argv[2]) : fala::model_directory(home);
+      check_compare(models);
+      std::cout << "comparar ok\n";
+      return 0;
+    }
     const auto models = argc > 1 ? std::filesystem::path(argv[1]) : fala::model_directory(home);
     check_left_option();
     check_password();

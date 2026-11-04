@@ -24,7 +24,7 @@ Medida em 31/10/2026 num Mac Apple M1 Max com 32 GB, arm64. O processo nativo é
 
 O arquivo nomeado é o Gemma 4 E4B em GGUF Q4_0, mais o projetor multimodal BF16. Os dois vêm de `ggml-org/gemma-4-E4B-it-GGUF`. A família rodou no mesmo processo, também em Q4_0 com projetor BF16: E2B e 12B.
 
-A fala que o processo devolve é o texto depois da última marca `<channel|>`. O trecho anterior é canal de pensamento do modelo e não é a fala. Na fala devolvida não havia marca de controle.
+A fala que o processo devolve depende da saída. Se a saída tem `<channel|>`, a fala é o texto depois da última marca. O trecho anterior é canal de pensamento do modelo e não é a fala. Se a saída não tem essa marca, a fala é a saída inteira, sem marcas de controle e sem o rodapé de tempo. Saída vazia não é fala. Saída só com marcas não é fala. Falha fica para erro de inferência: carga, decodificação ou exceção.
 
 O corpus está em `proof/corpus`. A voz é a Luciana do macOS, 16 kHz, mono. Há duas tomadas curtas com termo em inglês no meio, um áudio em silêncio e uma no teto de escuta. O texto falado está em `proof/corpus/falas.tsv`.
 
@@ -36,6 +36,14 @@ No 12B o processo subiu e o residente máximo ficou em 8,7 GB. O texto não foi 
 
 No áudio em silêncio, o E4B pediu um segmento de áudio. A medida fica aqui. No app, áudio sem fala termina descartada, sem chamar o modelo.
 
-A prova de 31/10/2026 carregava o modelo em cada execução e terminava o processo. A primeira carga fria, no E2B, levou cerca de 25 s. Em 3/11/2026 o Fala! liga a biblioteca mtmd do llama.cpp b12024 no próprio processo. O modelo carrega na abertura e permanece. No mesmo Mac, o app aberto fora do repositório registrou a carga em 4,8 s e, na repetição, em 5,8 s, com o arquivo já no cache de página, em `~/Library/Application Support/Fala/modelo`. O RSS ficou entre 4,5 GB e 4,7 GB (4672992 KB e 4892576 KB). Com o modelo já carregado, duas tomadas do corpus correram no mesmo processo e a carga contou 1. A de deploy levou de 5,0 s a 5,6 s (5031 ms, 5516 ms e 5576 ms) do fim da fala até o texto no campo. O texto foi o da prova: Aviza o time que o deploy ficou para amanhã. A de review levou de 0,6 s a 1,3 s (1307 ms, 649 ms e 555 ms) até o cartão fechar. O texto bruto foi o da prova, Mandar a nota do pull request para o financeiro hoje, sem a marca de canal. A regra atual descartou a tomada e o campo ficou como estava.
+A prova de 31/10/2026 carregava o modelo em cada execução e terminava o processo. A primeira carga fria, no E2B, levou cerca de 25 s. Em 3/11/2026 o Fala! liga a biblioteca mtmd do llama.cpp b12024 no próprio processo. O modelo carrega na abertura e permanece. No mesmo Mac, o app aberto fora do repositório registrou a carga em 4,8 s e, na repetição, em 5,8 s, com o arquivo já no cache de página, em `~/Library/Application Support/Fala/modelo`. O RSS ficou entre 4,5 GB e 4,7 GB (4672992 KB e 4892576 KB). Com o modelo já carregado, duas tomadas do corpus correram no mesmo processo e a carga contou 1. A de deploy levou de 5,0 s a 5,6 s (5031 ms, 5516 ms e 5576 ms) do fim da fala até o texto no campo. O texto foi o da prova: Aviza o time que o deploy ficou para amanhã. A de review, naquela passagem, levou de 0,6 s a 1,3 s (1307 ms, 649 ms e 555 ms) até o cartão fechar. O texto bruto era o da prova, Mandar a nota do pull request para o financeiro hoje., e não trazia a marca de canal. A regra da época descartou a tomada. A regra nova trata essa saída como fala.
+
+Em 3/11/2026 as quatro tomadas do corpus rodaram no mesmo processo, com o modelo já carregado, com o pensamento ligado e desligado. O template gravado no GGUF do Gemma 4 E4B aceita `enable_thinking`. Ligado, ele injeta `<|think|>` e o modelo escreve o canal de pensamento antes da fala. Desligado, essa injeção não entra. A temperatura continuou 0 e o prompt continuou o mesmo. O tempo é o do fim da fala até o texto no campo. No silêncio não há texto: o tempo é o do cartão fechado, e o modelo não é chamado.
+
+Pensamento ligado. curto-deploy: 7704 ms, entregue, Aviza o time que o deploy ficou para amanhã. curto-review: 835 ms, entregue, Mandar a nota do pull request para o financeiro hoje. teto: 16561 ms, entregue, o parágrafo até a última palavra, com a vírgula antes de e o termo staging. vazio: 1,3 ms, descartada, campo vazio.
+
+Pensamento desligado. curto-deploy: 997 ms, entregue, Avise ao time que o deploy ficou para amanhã. curto-review: 506 ms, entregue, a mesma frase da prova. teto: 3190 ms, entregue, o mesmo parágrafo sem a vírgula antes de e o termo staging. vazio: 0,6 ms, descartada, campo vazio.
+
+O desligado tirou as marcas e encurtou o tempo. Piorou o texto: na tomada de deploy, Aviza o time virou Avise ao time, com ponto final. Na do teto, a vírgula saiu. O Fala! permanece com o pensamento ligado.
 
 Não houve segundo modelo. Pontuação e os erros acima ficam anotados. O dono julga o português.

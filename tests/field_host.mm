@@ -9,6 +9,14 @@ static NSSecureTextField* g_secure = nil;
 static NSButton* g_button = nil;
 
 static void show(NSString* mode) {
+  if ([mode isEqualToString:@"foco"]) {
+    [NSApp activateIgnoringOtherApps:YES];
+    [g_window makeKeyAndOrderFront:nil];
+    [g_window makeFirstResponder:g_view];
+    printf("READY %d\n", getpid());
+    fflush(stdout);
+    return;
+  }
   g_view.string = @"abcdef";
   [g_view setSelectedRange:NSMakeRange(3, 0)];
   NSResponder* responder = g_view;
@@ -29,7 +37,7 @@ static void show(NSString* mode) {
   fflush(stdout);
 }
 
-int main() {
+int main(int argc, char** argv) {
   @autoreleasepool {
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -45,13 +53,16 @@ int main() {
     g_button.title = @"nada";
     [g_view addSubview:g_secure];
     [g_view addSubview:g_button];
-    [NSTimer scheduledTimerWithTimeInterval:180 repeats:NO block:^(NSTimer*) { [NSApp terminate:nil]; }];
+    const NSTimeInterval life = (argc > 1 && strcmp(argv[1], "longo") == 0) ? 900 : 180;
+    [NSTimer scheduledTimerWithTimeInterval:life repeats:NO block:^(NSTimer*) { [NSApp terminate:nil]; }];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
       char line[64];
       while (fgets(line, sizeof line, stdin) != nullptr) {
         NSString* mode = @"caret";
         if (strncmp(line, "selection", 9) == 0) {
           mode = @"selection";
+        } else if (strncmp(line, "foco", 4) == 0) {
+          mode = @"foco";
         } else if (strncmp(line, "empty", 5) == 0) {
           mode = @"empty";
         } else if (strncmp(line, "password", 8) == 0) {

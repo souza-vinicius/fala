@@ -191,6 +191,8 @@ struct MtmdSpeech::Impl {
   std::atomic<bool> stop{false};
   std::atomic<int> loads{0};
   std::atomic<double> load_seconds{0};
+  // O template do GGUF aceita enable_thinking. Ligado: desligar trocou a frase de deploy.
+  std::atomic<bool> thinking{true};
 
   std::mutex queue_mu;
   std::condition_variable queue_cv;
@@ -469,6 +471,23 @@ struct MtmdSpeech::Impl {
     return transcript_of_output(output);
   }
 
+  std::string format_prompt() const {
+    const std::string prompt = std::string(mtmd_default_marker()) + kPrompt;
+    common_chat_msg message;
+    message.role = "user";
+    message.content = prompt;
+    common_chat_templates_inputs inputs;
+    inputs.messages.push_back(std::move(message));
+    inputs.add_generation_prompt = true;
+    inputs.use_jinja = true;
+    inputs.enable_thinking = thinking.load();
+    if (vocab != nullptr) {
+      inputs.add_bos = llama_vocab_get_add_bos(vocab);
+      inputs.add_eos = llama_vocab_get_add_eos(vocab);
+    }
+    return common_chat_templates_apply(templates.get(), inputs).prompt.str();
+  }
+
   void handle(Job job) {
     if (stop.load() || epoch->load() != job.epoch) {
       return;
@@ -503,11 +522,7 @@ struct MtmdSpeech::Impl {
         deliver_failed(job);
         return;
       }
-      const std::string prompt = std::string(mtmd_default_marker()) + kPrompt;
-      common_chat_msg message;
-      message.role = "user";
-      message.content = prompt;
-      const std::string formatted = common_chat_format_single(templates.get(), {}, message, true, true);
+      const std::string formatted = format_prompt();
       if (!eval_prompt(formatted, bitmap.get(), job.epoch)) {
         if (current(job.epoch)) {
           deliver_failed(job);
@@ -639,5 +654,7 @@ std::string MtmdSpeech::last_raw() const {
   std::lock_guard<std::mutex> lock(impl_->raw_mu);
   return impl_->raw;
 }
+
+void MtmdSpeech::set_thinking(bool enabled) { impl_->thinking.store(enabled); }
 
 }  // namespace fala
