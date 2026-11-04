@@ -44,6 +44,6 @@ Pensamento ligado. curto-deploy: 7704 ms, entregue, Aviza o time que o deploy fi
 
 Pensamento desligado. curto-deploy: 997 ms, entregue, Avise ao time que o deploy ficou para amanhã. curto-review: 506 ms, entregue, a mesma frase da prova. teto: 3190 ms, entregue, o mesmo parágrafo sem a vírgula antes de e o termo staging. vazio: 0,6 ms, descartada, campo vazio.
 
-O desligado tirou as marcas e encurtou o tempo. Piorou o texto: na tomada de deploy, Aviza o time virou Avise ao time, com ponto final. Na do teto, a vírgula saiu. O Fala! permanece com o pensamento ligado.
+O dono comparou os dois textos com o falado em `proof/corpus/falas.tsv`. Ligado e desligado erram parecido: Aviza o time contra Avise ao time, e uma vírgula na tomada longa. O desligado é de 5 a 7 vezes mais rápido (997 ms contra 7704 ms; 3190 ms contra 16561 ms). O Fala! roda com o pensamento desligado.
 
 Não houve segundo modelo. Pontuação e os erros acima ficam anotados. O dono julga o português.

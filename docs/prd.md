@@ -23,7 +23,7 @@ A primeira versão é para uma pessoa, no próprio Mac. Sem equipe e sem conta. 
 - Depois de uma tomada, a área de transferência tem o que a pessoa deixou nela.
 - Com o modelo já no disco, a tomada funciona sem rede.
 
-No Mac da prova, com o modelo já carregado e o pensamento ligado, a tomada curta do corpus com deploy levou de 5,4 s a 7,7 s do fim da fala até o texto no campo. A de pull request levou 0,8 s e o texto entrou no campo. O modelo carregou uma vez. Desligar o pensamento encurtou as duas, e a de deploy deixou de ser a frase da prova. O pensamento permanece ligado.
+No Mac da prova, com o modelo já carregado e o pensamento desligado, a tomada curta do corpus com deploy levou 997 ms do fim da fala até o texto no campo. A de pull request levou 506 ms e o texto entrou no campo. O modelo carregou uma vez. Contra o texto falado, ligado e desligado erram parecido, e o desligado é de 5 a 7 vezes mais rápido. O pensamento permanece desligado.
 
 ## O que o Fala! faz
 

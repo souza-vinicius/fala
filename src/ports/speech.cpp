@@ -191,8 +191,8 @@ struct MtmdSpeech::Impl {
   std::atomic<bool> stop{false};
   std::atomic<int> loads{0};
   std::atomic<double> load_seconds{0};
-  // O template do GGUF aceita enable_thinking. Ligado: desligar trocou a frase de deploy.
-  std::atomic<bool> thinking{true};
+  // O template do GGUF aceita enable_thinking. Desligado: contra o texto falado, o erro é parecido e o tempo cai.
+  std::atomic<bool> thinking{false};
 
   std::mutex queue_mu;
   std::condition_variable queue_cv;

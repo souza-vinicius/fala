@@ -762,7 +762,7 @@ void check_corpus_take(const std::filesystem::path& models) {
   const auto deploy_raw = machine.speech.last_raw();
   std::cout << "medida curto-deploy " << deploy.ms << " ms texto " << deploy.field << std::endl;
   std::cout << "medida curto-deploy bruto " << deploy_raw << std::endl;
-  const auto expected = std::string("Aviza o time que o deploy ficou para amanhã");
+  const auto expected = std::string("Avise ao time que o deploy ficou para amanhã.");
   CHECK(delivered(deploy.picture));
   CHECK(deploy.field == expected);
   CHECK(machine.clips.load().size() == 1);
