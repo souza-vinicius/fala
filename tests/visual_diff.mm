@@ -53,12 +53,8 @@ Image loadPng(const std::string& path) {
     CGContextRelease(context);
   }
   CGImageRelease(picture);
-  image.pixels.resize(raw.size());
-  const int stride = image.width * 4;
-  for (int y = 0; y < image.height; ++y) {
-    std::memcpy(image.pixels.data() + static_cast<std::size_t>(y) * stride,
-                raw.data() + static_cast<std::size_t>(image.height - 1 - y) * stride, stride);
-  }
+  // A linha 0 do CGBitmapContext já é o topo. Inverter aqui punha o lado a lado de cabeça para baixo.
+  image.pixels = std::move(raw);
   return image;
 }
 
