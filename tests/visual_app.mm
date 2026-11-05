@@ -187,6 +187,19 @@ BOOL saveView(NSView* view, NSSize size, NSString* path) {
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
+    {
+      // Uma frase longa no HUD e na linha do recorte termina em reticências e cabe na largura.
+      NSFont* font = [NSFont systemFontOfSize:11];
+      NSString* curta = @"Chego em dez minutos.";
+      NSString* longa = @"Aviso ao time que o deploy ficou para amanhã e que a revisão do contrato sai na sexta.";
+      NSString* cabe = FalaFit(longa, font, 212, 0);
+      if (![FalaFit(curta, font, 212, 0) isEqualToString:curta] || ![cabe hasSuffix:@"…"] ||
+          FalaMeasure(cabe, font, 0).width > 212 || [cabe hasSuffix:@" …"] ||
+          ![longa hasPrefix:[cabe substringToIndex:cabe.length - 1]]) {
+        std::fprintf(stderr, "FalaFit não ajustou a frase longa: %s\n", cabe.UTF8String);
+        return 1;
+      }
+    }
     NSFileManager* files = NSFileManager.defaultManager;
     NSString* dir = @"build/visual/app";
     [files createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];

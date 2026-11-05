@@ -463,8 +463,9 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     const NSRect box = NSMakeRect(20, y, NSWidth(self.bounds) - 40, 36);
     FalaFill(FalaRound(box, 8), row);
     const CGFloat textY = y + (36 - 15.525) / 2;
-    FalaDrawText(utf(picture_.front[index].text.value()), 30, textY, textFont, fala_ui::SnipText(), 15.525, 0);
     const NSRect button = NSMakeRect(NSMaxX(box) - 8 - buttonW, y + (36 - 22) / 2, buttonW, 22);
+    FalaDrawText(FalaFit(utf(picture_.front[index].text.value()), textFont, NSMinX(button) - 10 - 30, 0), 30, textY,
+                 textFont, fala_ui::SnipText(), 15.525, 0);
     if (pasted) {
       drawButton(button, label, buttonFont, fala_ui::EmberSoft(), fala_ui::EmberStrong(), 5, nil);
     } else {
@@ -922,7 +923,8 @@ void drawButton(NSRect rect, NSString* title, NSFont* font, NSColor* fill, NSCol
     FalaDrawText(meta, 225 - width, metaY, metaFont, [NSColor colorWithSRGBRed:0xF3 / 255.0 green:0xEE / 255.0 blue:0xE4 / 255.0 alpha:128.0 / 255.0], 12, 0);
   }
   if (line.length > 0) {
-    FalaDrawText(line, 13, lineY, FalaFont(11, 400, NO, NO),
+    NSFont* lineFont = FalaFont(11, 400, NO, NO);
+    FalaDrawText(FalaFit(line, lineFont, 225 - 13, 0), 13, lineY, lineFont,
                  [NSColor colorWithSRGBRed:0xF3 / 255.0 green:0xEE / 255.0 blue:0xE4 / 255.0 alpha:163.0 / 255.0], 13, 0);
   }
   if (action.length > 0) {

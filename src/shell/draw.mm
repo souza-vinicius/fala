@@ -208,6 +208,34 @@ CGSize FalaMeasure(NSString* text, NSFont* font, CGFloat tracking) {
   return [text sizeWithAttributes:textAttributes(font, NSColor.blackColor, tracking)];
 }
 
+NSString* FalaFit(NSString* text, NSFont* font, CGFloat width, CGFloat tracking) {
+  if (text.length == 0 || font == nil || FalaMeasure(text, font, tracking).width <= width) {
+    return text;
+  }
+  NSMutableArray<NSString*>* pieces = [NSMutableArray array];
+  [text enumerateSubstringsInRange:NSMakeRange(0, text.length)
+                           options:NSStringEnumerationByComposedCharacterSequences
+                        usingBlock:^(NSString* piece, NSRange, NSRange, BOOL*) {
+                          [pieces addObject:piece];
+                        }];
+  NSString* (^cut)(NSUInteger) = ^NSString*(NSUInteger count) {
+    NSString* head = [[pieces subarrayWithRange:NSMakeRange(0, count)] componentsJoinedByString:@""];
+    head = [head stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    return [head stringByAppendingString:@"\u2026"];
+  };
+  NSUInteger low = 0;
+  NSUInteger high = pieces.count;
+  while (low < high) {
+    const NSUInteger mid = (low + high + 1) / 2;
+    if (FalaMeasure(cut(mid), font, tracking).width <= width) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return cut(low);
+}
+
 void FalaDrawText(NSString* text, CGFloat x, CGFloat boxY, NSFont* font, NSColor* color, CGFloat lineHeight,
                   CGFloat tracking) {
   if (text.length == 0 || font == nil) {

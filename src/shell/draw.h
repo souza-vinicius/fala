@@ -7,6 +7,8 @@
 NSFont* FalaFont(CGFloat size, CGFloat cssWeight, BOOL serif, BOOL tabular);
 CGFloat FalaTextY(NSFont* font, CGFloat boxY, CGFloat lineHeight);
 CGSize FalaMeasure(NSString* text, NSFont* font, CGFloat tracking);
+// Devolve o texto inteiro se ele couber na largura. Senão corta e termina com reticências.
+NSString* FalaFit(NSString* text, NSFont* font, CGFloat width, CGFloat tracking);
 void FalaDrawText(NSString* text, CGFloat x, CGFloat boxY, NSFont* font, NSColor* color, CGFloat lineHeight,
                   CGFloat tracking);
 void FalaDrawCentered(NSString* text, NSRect box, NSFont* font, NSColor* color, CGFloat tracking);
