@@ -379,6 +379,26 @@ void check_delivered() {
   CHECK(std::string(fala::paint_notch(done).line).find("ditado") == std::string::npos);
 }
 
+// Reabrir o app traz recortes da bandeja com ids antigos. A numeração da tomada nova continua
+// depois deles. Antes, o id 1 da tomada nova batia com o recorte guardado e o recorte novo se perdia.
+void check_reopened() {
+  const std::string old_text = "Recorte de antes de reabrir.";
+  Harness harness([&](Harness& h) {
+    h.clips.saved.push_back(fala::Clip{1, *fala::accept_plain(old_text), kT0 - std::chrono::hours(1)});
+    h.clips.saved.push_back(fala::Clip{2, *fala::accept_plain(old_text + " Outro."), kT0 - std::chrono::minutes(30)});
+  });
+  auto done = toque(harness, kT0);
+  const auto* idle = std::get_if<fala::CardIdle>(&done.card);
+  CHECK(idle != nullptr);
+  const auto* delivered = idle == nullptr ? nullptr : std::get_if<fala::NoticeDelivered>(&idle->notice);
+  CHECK(delivered != nullptr);
+  CHECK(delivered == nullptr || delivered->clip > 2);
+  CHECK(harness.clips.saved.size() == 3);
+  CHECK(!done.front.empty());
+  CHECK(done.front.empty() || done.front[0].text.value().find("antes de reabrir") == std::string::npos);
+  CHECK(done.front.empty() || delivered == nullptr || done.front[0].id == delivered->clip);
+}
+
 void check_highlight() {
   CHECK(std::abs(fala::insertion_flash_alpha(0) - 0.22) < 0.0001);
   CHECK(std::abs(fala::insertion_flash_alpha(0.55 * 1.9) - 0.12) < 0.0001);
@@ -1122,6 +1142,7 @@ int main() {
     check_model_progress();
     check_permissions_recheck();
     check_delivered();
+    check_reopened();
     check_highlight();
     check_held();
     check_discarded();

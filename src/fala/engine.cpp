@@ -36,6 +36,11 @@ Engine::Engine(Deps deps, Draw draw)
     : deps_(deps), draw_(std::move(draw)), life_(std::make_shared<EngineLife>()) {
   state_.shortcut = deps_.default_shortcut;
   state_.tray.clips = deps_.clips->load();
+  // O id da tomada vira o id do recorte. Ao reabrir, a numeração continua depois dos recortes
+  // guardados, senão admit descarta o recorte novo por ter o mesmo id de um antigo.
+  for (const auto& clip : state_.tray.clips) {
+    next_id_ = std::max(next_id_, clip.id + 1);
+  }
   if (deps_.models != nullptr) {
     deps_.models->watch([this, life = life_] {
       std::lock_guard<std::mutex> lock(life->mu);
