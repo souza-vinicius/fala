@@ -209,6 +209,15 @@ void check_speech() {
   const auto clean = fala::transcript_of_output("Mandar a nota do pull request para o financeiro hoje.");
   CHECK(clean.kind == fala::TranscriptKind::words);
   CHECK(clean.words->value() == "Mandar a nota do pull request para o financeiro hoje.");
+  const auto quoted = fala::transcript_of_output("\"O deploy ficou para amanhã.\"\n");
+  CHECK(quoted.kind == fala::TranscriptKind::words);
+  CHECK(quoted.words->value() == "O deploy ficou para amanhã.");
+  const auto curly = fala::transcript_of_output("“O deploy ficou para amanhã.”");
+  CHECK(curly.words->value() == "O deploy ficou para amanhã.");
+  const auto cited = fala::transcript_of_output("\"Sim\", ela disse, \"amanhã\"");
+  CHECK(cited.words->value() == "\"Sim\", ela disse, \"amanhã\"");
+  const auto only_quotes = fala::transcript_of_output("\"\"");
+  CHECK(only_quotes.kind == fala::TranscriptKind::nothing);
   const auto marks = fala::transcript_of_output("<channel|><turn|>");
   CHECK(marks.kind == fala::TranscriptKind::marks_only);
   const auto empty = fala::transcript_of_output("");

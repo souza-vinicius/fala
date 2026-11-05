@@ -51,6 +51,25 @@ std::string trimmed(std::string text) {
   return text;
 }
 
+// Na tomada real o modelo devolveu a frase inteira entre aspas. As aspas são do modelo, não da fala.
+// Só sai um par que embrulha o texto todo e não aparece no meio dele.
+std::string unquoted(std::string text) {
+  static const std::pair<std::string, std::string> pairs[] = {
+      {"\"", "\""}, {"“", "”"}, {"«", "»"}, {"'", "'"}, {"‘", "’"}};
+  for (const auto& [open, close] : pairs) {
+    if (text.size() < open.size() + close.size() || text.compare(0, open.size(), open) != 0 ||
+        text.compare(text.size() - close.size(), close.size(), close) != 0) {
+      continue;
+    }
+    std::string inner = text.substr(open.size(), text.size() - open.size() - close.size());
+    if (inner.find(open) != std::string::npos || inner.find(close) != std::string::npos) {
+      return text;
+    }
+    return trimmed(std::move(inner));
+  }
+  return text;
+}
+
 bool time_footer(const std::string& line) {
   std::size_t index = 0;
   while (index < line.size() && std::isspace(static_cast<unsigned char>(line[index]))) {
@@ -713,7 +732,7 @@ struct MtmdSpeech::Impl {
 Transcript transcript_of_output(const std::string& output) {
   Transcript transcript;
   bool saw_mark = false;
-  const auto speech = trimmed(strip_controls(speech_body(output), &saw_mark));
+  const auto speech = unquoted(trimmed(strip_controls(speech_body(output), &saw_mark)));
   if (speech.empty()) {
     transcript.kind = saw_mark ? TranscriptKind::marks_only : TranscriptKind::nothing;
     return transcript;
