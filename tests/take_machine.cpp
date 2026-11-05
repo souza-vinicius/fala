@@ -109,7 +109,15 @@ class CountMic : public fala::Mic {
   void start() override { ++starts; }
   fala::Audio stop() override {
     ++stops;
-    return fala::Audio{std::vector<unsigned char>{1, 0}};
+    // Meio segundo de onda quadrada a -12 dBFS: tem voz pelo limiar de silêncio.
+    fala::Audio audio;
+    for (int index = 0; index < 8000; ++index) {
+      const std::int16_t value = (index / 20) % 2 == 0 ? 8000 : -8000;
+      const auto bits = static_cast<std::uint16_t>(value);
+      audio.bytes.push_back(static_cast<unsigned char>(bits & 0xff));
+      audio.bytes.push_back(static_cast<unsigned char>(bits >> 8));
+    }
+    return audio;
   }
   bool silent(const fala::Audio& audio) override { return fala::samples_silent(audio); }
   int starts = 0;

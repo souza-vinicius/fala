@@ -10,6 +10,7 @@ extern char** environ;
 
 // O app focado pelo elemento do sistema, ou o app da frente quando essa leitura falha. No macOS 26
 // kAXFocusedApplication devolve -25200 e -25204 de vez em quando, e o teste via a janela fora da frente.
+// A volta usa a janela comum mais alta, que é a do app ativo.
 extern "C" AXUIElementRef focused_app_copy(void) {
   @autoreleasepool {
     AXUIElementRef system = AXUIElementCreateSystemWide();
@@ -22,8 +23,21 @@ extern "C" AXUIElementRef focused_app_copy(void) {
     if (app != nullptr) {
       CFRelease(app);
     }
-    NSRunningApplication* front = NSWorkspace.sharedWorkspace.frontmostApplication;
-    return front == nil ? nullptr : AXUIElementCreateApplication(front.processIdentifier);
+    // Num programa de linha de comando o NSWorkspace só atualiza o app da frente quando o run loop
+    // gira, e a resposta fica velha. O servidor de janelas diz qual janela comum está por cima.
+    CFArrayRef windows = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+                                                    kCGNullWindowID);
+    pid_t front = 0;
+    if (windows != nullptr) {
+      for (NSDictionary* window in (__bridge NSArray*)windows) {
+        if ([window[(__bridge NSString*)kCGWindowLayer] intValue] == 0) {
+          front = [window[(__bridge NSString*)kCGWindowOwnerPID] intValue];
+          break;
+        }
+      }
+      CFRelease(windows);
+    }
+    return front == 0 ? nullptr : AXUIElementCreateApplication(front);
   }
 }
 
