@@ -12,14 +12,33 @@
 namespace fala {
 namespace {
 
-AXUIElementRef copy_focused() {
+// O app focado vem do elemento do sistema. Quando essa leitura falha, o app da frente responde.
+// No macOS 26 a leitura do sistema devolveu -25200 e -25204 com o TextEdit na frente, enquanto o
+// próprio TextEdit devolvia o campo focado.
+AXUIElementRef copy_focused_app() {
   AXUIElementRef system = AXUIElementCreateSystemWide();
   AXUIElementRef app = nullptr;
-  AXError error = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, (CFTypeRef*)&app);
+  const AXError error = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, (CFTypeRef*)&app);
   CFRelease(system);
-  if (error != kAXErrorSuccess || app == nullptr) {
+  if (error == kAXErrorSuccess && app != nullptr) {
+    return app;
+  }
+  if (app != nullptr) {
+    CFRelease(app);
+  }
+  NSRunningApplication* front = NSWorkspace.sharedWorkspace.frontmostApplication;
+  if (front == nil) {
     return nullptr;
   }
+  return AXUIElementCreateApplication(front.processIdentifier);
+}
+
+AXUIElementRef copy_focused() {
+  AXUIElementRef app = copy_focused_app();
+  if (app == nullptr) {
+    return nullptr;
+  }
+  AXError error = kAXErrorSuccess;
   pid_t pid = 0;
   if (AXUIElementGetPid(app, &pid) != kAXErrorSuccess || pid == getpid()) {
     CFRelease(app);
