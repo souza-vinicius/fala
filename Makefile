@@ -131,7 +131,7 @@ tests/field_host: tests/field_host.mm
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/field_host.mm -framework Cocoa
 
 tests/activate_pid: tests/activate_pid.mm tests/focus.mm
-	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/activate_pid.mm tests/focus.mm -framework AppKit
+	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/activate_pid.mm tests/focus.mm -framework AppKit -framework ApplicationServices
 
 tests/exit_model: tests/exit_model.cpp $(PORT_CXX) $(PORT_MM) src/fala/plain.cpp src/ports/*.hpp $(LLAMA_BUILD)/.stamp
 	$(CXX) $(CXXFLAGS) $(LLAMA_INC) -fobjc-arc -o $@ tests/exit_model.cpp src/fala/plain.cpp \

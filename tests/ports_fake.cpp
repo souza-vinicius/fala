@@ -10,7 +10,10 @@
 #include <ApplicationServices/ApplicationServices.h>
 #include <CoreServices/CoreServices.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstdint>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -25,6 +28,7 @@
 
 extern char** environ;
 extern "C" bool activate_process(int pid);
+extern "C" AXUIElementRef focused_app_copy(void);
 
 namespace {
 
@@ -122,18 +126,109 @@ void check_disk(const TempDir& temp) {
   CHECK(excluded);
 }
 
+namespace audio_test {
+
+constexpr double kRate = 16000;
+
+void push(fala::Audio& audio, double sample) {
+  const double clipped = std::max(-32768.0, std::min(32767.0, sample));
+  const auto value = static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(clipped)));
+  audio.bytes.push_back(static_cast<unsigned char>(value & 0xff));
+  audio.bytes.push_back(static_cast<unsigned char>(value >> 8));
+}
+
+double amplitude(double db) { return 32768.0 * std::pow(10.0, db / 20.0); }
+
+// Ruído uniforme com RMS no nível pedido, sempre a mesma sequência.
+fala::Audio noise(double seconds, double db, std::uint32_t seed = 7) {
+  fala::Audio audio;
+  const double peak = amplitude(db) * std::sqrt(3.0);
+  for (int index = 0; index < static_cast<int>(seconds * kRate); ++index) {
+    seed = seed * 1664525u + 1013904223u;
+    push(audio, (static_cast<double>(seed) / 4294967295.0 * 2.0 - 1.0) * peak);
+  }
+  return audio;
+}
+
+fala::Audio hum(double seconds, double db) {
+  fala::Audio audio;
+  const double peak = amplitude(db) * std::sqrt(2.0);
+  for (int index = 0; index < static_cast<int>(seconds * kRate); ++index) {
+    push(audio, peak * std::sin(2.0 * M_PI * 120.0 * index / kRate));
+  }
+  return audio;
+}
+
+fala::Audio corpus(const char* name) {
+  std::ifstream in(std::string("proof/corpus/") + name, std::ios::binary);
+  std::vector<unsigned char> file((std::istreambuf_iterator<char>(in)), {});
+  for (std::size_t index = 12; index + 8 <= file.size();) {
+    const std::string id(file.begin() + static_cast<std::ptrdiff_t>(index),
+                         file.begin() + static_cast<std::ptrdiff_t>(index + 4));
+    const std::uint32_t size = static_cast<std::uint32_t>(file[index + 4]) |
+                               (static_cast<std::uint32_t>(file[index + 5]) << 8) |
+                               (static_cast<std::uint32_t>(file[index + 6]) << 16) |
+                               (static_cast<std::uint32_t>(file[index + 7]) << 24);
+    if (id == "data") {
+      return fala::Audio{std::vector<unsigned char>(file.begin() + static_cast<std::ptrdiff_t>(index + 8),
+                                                    file.begin() + static_cast<std::ptrdiff_t>(index + 8 + size))};
+    }
+    index += 8 + size;
+  }
+  throw std::runtime_error("corpus sem pcm");
+}
+
+// Soma b sobre a, com b atenuado em gain_db, no tamanho de a.
+fala::Audio mix(const fala::Audio& a, const fala::Audio& b, double gain_db) {
+  fala::Audio out;
+  const double gain = std::pow(10.0, gain_db / 20.0);
+  for (std::size_t at = 0; at + 1 < a.bytes.size(); at += 2) {
+    const auto sa = static_cast<std::int16_t>(a.bytes[at] | (a.bytes[at + 1] << 8));
+    double sb = 0;
+    if (at + 1 < b.bytes.size()) {
+      sb = static_cast<std::int16_t>(b.bytes[at] | (b.bytes[at + 1] << 8));
+    }
+    push(out, sa + sb * gain);
+  }
+  return out;
+}
+
+}  // namespace audio_test
+
 void check_mic() {
+  using namespace audio_test;
   fala::Audio empty;
   CHECK(fala::samples_silent(empty));
   fala::Audio zeros;
-  zeros.bytes = {0, 0, 0, 0};
+  zeros.bytes.assign(32000, 0);
   CHECK(fala::samples_silent(zeros));
-  fala::Audio noise;
-  noise.bytes = {0, 1};
-  CHECK(!fala::samples_silent(noise));
+  fala::Audio tiny;
+  tiny.bytes = {0, 1};
+  CHECK(fala::samples_silent(tiny));
+  // Sala quieta e sala com ruído de fundo, sem voz: a tomada é descartada.
+  CHECK(fala::samples_silent(noise(3, -65)));
+  CHECK(fala::samples_silent(noise(3, -45)));
+  // Ruído constante alto, como ventoinha: não é voz.
+  CHECK(fala::samples_silent(hum(3, -38)));
+  // Um estalo de 60 ms não é fala.
+  auto click = noise(3, -65);
+  const auto burst = noise(0.06, -12, 11);
+  std::copy(burst.bytes.begin(), burst.bytes.end(), click.bytes.begin() + 32000);
+  CHECK(fala::samples_silent(click));
+  // A fala do corpus passa, sozinha e sobre ruído.
+  const auto deploy = corpus("curto-deploy.wav");
+  CHECK(!fala::samples_silent(deploy));
+  CHECK(!fala::samples_silent(mix(noise(4, -60), deploy, 0)));
+  // Fala fraca, 30 dB abaixo do corpus, sobre uma sala quieta, ainda passa.
+  CHECK(!fala::samples_silent(mix(noise(4, -68), deploy, -30)));
+  CHECK(fala::samples_silent(corpus("vazio.wav")));
+  const auto level = fala::measure_level(mix(noise(4, -60), deploy, 0));
+  CHECK(level.floor_db < -50);
+  CHECK(level.peak_db > -20);
+  CHECK(level.voiced_ms >= 1500);
   fala::DeviceMic mic;
   CHECK(mic.silent(empty));
-  CHECK(!mic.silent(noise));
+  CHECK(!mic.silent(deploy));
 }
 
 void check_permissions() {
@@ -308,10 +403,8 @@ std::string read_ready(int fd) {
 }
 
 bool front_is(pid_t pid) {
-  AXUIElementRef system = AXUIElementCreateSystemWide();
-  AXUIElementRef app = nullptr;
-  const AXError error = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, (CFTypeRef*)&app);
-  CFRelease(system);
+  AXUIElementRef app = focused_app_copy();
+  const AXError error = app != nullptr ? kAXErrorSuccess : kAXErrorFailure;
   if (error != kAXErrorSuccess || app == nullptr) {
     return false;
   }
@@ -341,10 +434,7 @@ struct FieldSeen {
 
 FieldSeen read_focused_field() {
   FieldSeen seen;
-  AXUIElementRef system = AXUIElementCreateSystemWide();
-  AXUIElementRef app = nullptr;
-  AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, (CFTypeRef*)&app);
-  CFRelease(system);
+  AXUIElementRef app = focused_app_copy();
   if (app == nullptr) {
     return seen;
   }

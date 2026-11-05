@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <ApplicationServices/ApplicationServices.h>
 
 #include <spawn.h>
 #include <stdio.h>
@@ -6,6 +7,25 @@
 #include <sys/wait.h>
 
 extern char** environ;
+
+// O app focado pelo elemento do sistema, ou o app da frente quando essa leitura falha. No macOS 26
+// kAXFocusedApplication devolve -25200 e -25204 de vez em quando, e o teste via a janela fora da frente.
+extern "C" AXUIElementRef focused_app_copy(void) {
+  @autoreleasepool {
+    AXUIElementRef system = AXUIElementCreateSystemWide();
+    AXUIElementRef app = nullptr;
+    const AXError error = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, (CFTypeRef*)&app);
+    CFRelease(system);
+    if (error == kAXErrorSuccess && app != nullptr) {
+      return app;
+    }
+    if (app != nullptr) {
+      CFRelease(app);
+    }
+    NSRunningApplication* front = NSWorkspace.sharedWorkspace.frontmostApplication;
+    return front == nil ? nullptr : AXUIElementCreateApplication(front.processIdentifier);
+  }
+}
 
 extern "C" bool activate_process(int pid) {
   @autoreleasepool {

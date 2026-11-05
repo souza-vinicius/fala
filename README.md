@@ -37,4 +37,10 @@ open Fala.app
 
 Se o Fala! aparece ligado na lista de Acessibilidade e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
 
+### Rodar os testes
+
+`make test` precisa de um terminal com Acessibilidade em Ajustes do Sistema, porque os testes de campo leem e escrevem num campo de texto de verdade. Num terminal sem essa permissão, os testes de campo falham, e a falha não é do Fala!. O teste de máquina traz a própria janela para a frente e digita nela por cerca de dois minutos. Enquanto ele roda, deixe o Mac parado. Um clique ou uma tecla em outra janela tira o foco e reprova a tomada.
+
+Cada tomada registra no log só números: o ruído da sala, o pico e quanto tempo teve voz. Áudio e texto não entram no log.
+
 O log do app sai no subsistema `com.fala.Fala`. Para ver ao vivo: `log stream --predicate 'subsystem == "com.fala.Fala"'`.

@@ -32,6 +32,7 @@
 
 extern char** environ;
 extern "C" bool activate_process(int pid);
+extern "C" AXUIElementRef focused_app_copy(void);
 extern "C" void focus_self(void);
 
 namespace {
@@ -214,10 +215,8 @@ void show_host(FieldHost& host, const char* mode) {
 }
 
 bool front_is(pid_t pid) {
-  AXUIElementRef system = AXUIElementCreateSystemWide();
-  AXUIElementRef app = nullptr;
-  const AXError error = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, (CFTypeRef*)&app);
-  CFRelease(system);
+  AXUIElementRef app = focused_app_copy();
+  const AXError error = app != nullptr ? kAXErrorSuccess : kAXErrorFailure;
   if (error != kAXErrorSuccess || app == nullptr) {
     return false;
   }
@@ -251,10 +250,7 @@ std::string cf_string(CFTypeRef value) {
 }
 
 std::string focused_value() {
-  AXUIElementRef system = AXUIElementCreateSystemWide();
-  AXUIElementRef app = nullptr;
-  AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, (CFTypeRef*)&app);
-  CFRelease(system);
+  AXUIElementRef app = focused_app_copy();
   if (app == nullptr) {
     return {};
   }

@@ -2,9 +2,15 @@
 
 #include <AudioToolbox/AudioToolbox.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <mutex>
+#include <string>
 #include <stdexcept>
 #include <utility>
+
+extern "C" void fala_log_line(const char* line);
 
 namespace fala {
 namespace {
@@ -37,14 +43,47 @@ void keep_captured(std::vector<unsigned char>& dest, const unsigned char* data, 
   dest.insert(dest.end(), data, data + size);
 }
 
-bool samples_silent(const Audio& audio) {
-  for (const auto byte : audio.bytes) {
-    if (byte != 0) {
-      return false;
+constexpr std::size_t kFrameSamples = 480;  // 30 ms a 16 kHz
+constexpr int kFrameMs = 30;
+constexpr double kVoiceLoudDb = -35;
+constexpr double kVoiceQuietDb = -50;
+constexpr double kVoiceAboveFloorDb = 15;
+constexpr int kMinSpeechMs = 300;
+
+AudioLevel measure_level(const Audio& audio) {
+  AudioLevel level;
+  const std::size_t samples = audio.bytes.size() / 2;
+  const std::size_t frames = samples / kFrameSamples;
+  if (frames == 0) {
+    return level;
+  }
+  std::vector<double> db(frames);
+  for (std::size_t frame = 0; frame < frames; ++frame) {
+    double sum = 0;
+    for (std::size_t index = 0; index < kFrameSamples; ++index) {
+      const std::size_t at = (frame * kFrameSamples + index) * 2;
+      const auto value = static_cast<std::int16_t>(static_cast<std::uint16_t>(audio.bytes[at]) |
+                                                   (static_cast<std::uint16_t>(audio.bytes[at + 1]) << 8));
+      sum += static_cast<double>(value) * static_cast<double>(value);
+    }
+    const double rms = std::sqrt(sum / static_cast<double>(kFrameSamples));
+    db[frame] = rms > 0 ? 20.0 * std::log10(rms / 32768.0) : -120.0;
+  }
+  std::vector<double> sorted = db;
+  std::sort(sorted.begin(), sorted.end());
+  level.floor_db = sorted[(sorted.size() - 1) / 5];
+  level.peak_db = sorted.back();
+  int voiced = 0;
+  for (const double value : db) {
+    if (value >= kVoiceLoudDb || (value >= kVoiceQuietDb && value >= level.floor_db + kVoiceAboveFloorDb)) {
+      ++voiced;
     }
   }
-  return true;
+  level.voiced_ms = voiced * kFrameMs;
+  return level;
 }
+
+bool samples_silent(const Audio& audio) { return measure_level(audio).voiced_ms < kMinSpeechMs; }
 
 struct DeviceMic::Recorder {
   QueueState state;
@@ -115,6 +154,14 @@ Audio DeviceMic::stop() {
   return audio;
 }
 
-bool DeviceMic::silent(const Audio& audio) { return samples_silent(audio); }
+bool DeviceMic::silent(const Audio& audio) {
+  const auto level = measure_level(audio);
+  // Só números: nenhum som nem texto sai daqui.
+  const std::string line = "Fala! nível da tomada: ruído " + std::to_string(std::lround(level.floor_db)) +
+                           " dB, pico " + std::to_string(std::lround(level.peak_db)) + " dB, voz " +
+                           std::to_string(level.voiced_ms) + " ms";
+  fala_log_line(line.c_str());
+  return level.voiced_ms < kMinSpeechMs;
+}
 
 }  // namespace fala
