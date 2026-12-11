@@ -14,6 +14,7 @@ A tomada começa e termina na Option direita. A mesma tecla aceita toque e segur
 
 - Distinguir a Option direita da esquerda pede monitoramento de entrada. Sem essa permissão, o atalho não começa a tomada. A tecla escolhida no lugar da Option direita usa a mesma permissão. Com ela concedida, essa tecla começa a tomada, em toque e em segura.
 - A Option esquerda continua sendo Option do sistema. Acentos e menus que usam essa tecla não mudam.
+- A Option direita também continua servindo de Option. Se outra tecla desce enquanto ela está apertada, a tomada some sem texto e sem aviso, e a tecla chega ao campo. Option direita mais seta continua pulando palavra.
 - O controle do notch só faz toque. Não há como segurar aquele controle.
 
 ## Revisão

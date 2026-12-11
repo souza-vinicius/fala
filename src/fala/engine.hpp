@@ -15,6 +15,7 @@ class Engine : public Top, public TrayWindow, public Gate {
   ~Engine() override;
   Picture gesture(Source source, Edge edge, Instant now) override;
   Picture cancel(Instant now) override;
+  Picture chord(Instant now) override;
   Picture cola(ClipId id, Instant now) override;
   TrayView view(Instant now) override;
   CopyResult copy(ClipId id) override;

@@ -12,6 +12,8 @@ Picture tap_key(Top& top, Key key, Edge edge, Instant now) {
 
 Picture tap_escape(Top& top, Instant now) { return top.cancel(now); }
 
+Picture shortcut_chord(Top& top, Instant now) { return top.chord(now); }
+
 bool swallowed(const Picture& picture) { return picture.consumed; }
 
 }  // namespace fala
