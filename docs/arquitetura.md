@@ -480,3 +480,13 @@ O dono fechou o corpo. O requisito está no PRD. Este mapa descreve a função.
 | Como o processo sobe | Aplicativo que a pessoa abre, com ícone no Dock, e que permanece aberto. Não entra no login. |
 | Duração de Escrevendo | `Card.writing` não carrega duração. |
 | Desenho no notch | O shell desenha o cartão. Sem notch, o item da barra, o menu e o HUD chamam o mesmo `Top`. O realce da frase fica sobre o campo. O ícone do Dock entra no build. |
+
+## Costuras abertas
+
+Achadas na leitura de `src/ports/pasteboard.mm` e `src/shell/main.mm` em 11/12/2026. O corpo espera o dono. Nenhuma tem teste que a feche.
+
+| Pergunta | Onde mora |
+| --- | --- |
+| Quanto o empréstimo espera | `post_field_paste`. O tap do shell roda na thread principal e segura o Cmd+V até ser atendido, então a espera gira o run loop no modo `fala.emprestimo`, que só tem o tap, até o Cmd+V passar, e depois mais 300 ms, padrão reversível. Sem esse giro o campo colava sempre a cópia anterior; `tests/paste_wait` prova as duas coisas. Aberto: se 300 ms bastam em apps reais, e `restored` ainda vira entregue sem ler o campo. |
+| Outra tecla enquanto a Option direita está apertada | O tap de `main.mm` e `gesture`. A tomada começa na descida da tecla. Option direita mais seta, ou um acento feito com ela, abre o microfone e toca o som. As outras teclas não chegam ao domínio, e a tomada segue Ouvindo. |
+| Secure Input ligado | O tap de `main.mm`. Com Secure Input ligado, o tap não recebe as teclas. O aperto da Option direita num campo de senha pode não chegar a `gesture`, e o aviso password não aparece. O código não consulta `IsSecureEventInputEnabled`. |

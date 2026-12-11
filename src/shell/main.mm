@@ -812,6 +812,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 }
 
 - (CGEventRef)handleEvent:(CGEventRef)event type:(CGEventType)type {
+  fala::note_paste_event(event, type);
   if (fala::paste_in_flight() || CGEventGetIntegerValueField(event, kCGEventSourceUserData) == fala::kPasteMark) {
     return event;
   }
@@ -890,6 +891,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
   CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tapPort, 0);
   CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+  fala::attach_paste_tap(source);
   CGEventTapEnable(tapPort, true);
   fala_log_line("Fala! Option direita pronta");
 }
