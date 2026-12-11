@@ -461,6 +461,19 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   if (notchScreen() != nil) {
     return;
   }
+  NSEvent* event = NSApp.currentEvent;
+  const BOOL secondary = event.type == NSEventTypeRightMouseUp || event.type == NSEventTypeRightMouseDown ||
+                         (event.modifierFlags & NSEventModifierFlagControl) != 0;
+  if (secondary) {
+    [self closeMenu];
+    NSMenu* context = [[NSMenu alloc] init];
+    NSMenuItem* quit = [[NSMenuItem alloc] initWithTitle:@"Encerrar Fala!" action:@selector(terminate:) keyEquivalent:@""];
+    quit.target = NSApp;
+    [context addItem:quit];
+    NSView* button = status.button;
+    [context popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(button.bounds) + 5) inView:button];
+    return;
+  }
   menuOpen = !menuOpen;
   [self layoutShell:[face fittedSize]];
 }
@@ -963,6 +976,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   [status.button addSubview:mark];
   status.button.target = self;
   status.button.action = @selector(toggleMenu:);
+  [status.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
   menus = [[FalaMenuBar alloc] initWithItem:status];
   hud = [[FalaHudView alloc] initWithFrame:NSMakeRect(0, 0, 238, 67)];
   hud.onRetry = ^{
