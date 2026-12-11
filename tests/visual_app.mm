@@ -200,6 +200,43 @@ int main() {
         return 1;
       }
     }
+    {
+      // Na bandeja, a frase longa termina em reticências antes de copiar e não passa por baixo dos botões.
+      const std::string longa =
+          "Certo, diante desses pontos que você falou, qual que é a sugestão que você me dá para seguir com o projeto?";
+      fala::TrayView longTray;
+      longTray.shortcut = fala::Key{kVK_RightOption};
+      longTray.rows.push_back({clip(1, longa.c_str()), std::chrono::duration_cast<fala::Duration>(std::chrono::hours(24))});
+      FalaTrayView* tray = [[FalaTrayView alloc] initWithFrame:NSZeroRect];
+      [tray setTray:longTray];
+      const NSSize size = [tray fittedSize];
+      [NSFileManager.defaultManager createDirectoryAtPath:@"build/visual" withIntermediateDirectories:YES
+                                              attributes:nil error:nil];
+      const BOOL gravou = saveView(tray, size, @"build/visual/bandeja-frase-longa.png");
+      NSData* json = [FalaTextLogJSON() dataUsingEncoding:NSUTF8StringEncoding];
+      FalaTextLogEnd();
+      NSDictionary* log = json == nil ? nil : [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+      const CGFloat limit = size.width - 22 - 55 - 12;
+      NSString* prefix = [[NSString stringWithUTF8String:longa.c_str()] substringToIndex:20];
+      BOOL achou = NO;
+      for (NSDictionary* item in log[@"textos"]) {
+        NSString* texto = item[@"texto"];
+        if (![texto hasPrefix:prefix]) {
+          continue;
+        }
+        achou = YES;
+        const CGFloat right = [item[@"x"] doubleValue] + [item[@"largura"] doubleValue];
+        if (![texto hasSuffix:@"…"] || right > limit + 0.01) {
+          std::fprintf(stderr, "a frase longa da bandeja invade os botões: %s termina em %.2f, limite %.2f\n",
+                       texto.UTF8String, right, limit);
+          return 1;
+        }
+      }
+      if (!gravou || !achou) {
+        std::fprintf(stderr, "não desenhei a bandeja com frase longa\n");
+        return 1;
+      }
+    }
     NSFileManager* files = NSFileManager.defaultManager;
     NSString* dir = @"build/visual/app";
     [files createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];

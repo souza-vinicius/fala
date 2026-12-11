@@ -185,11 +185,15 @@ struct RowHit {
     const auto& row = tray_.rows[index];
     // O passo 54,5 põe as linhas ímpares 1 px abaixo do texto do Chrome e a meta 1 px acima.
     const CGFloat odd = index % 2 == 1 ? 0.5 : 0.0;
-    FalaDrawText(utf(row.clip.text.value()), 22, y + 12.5 - odd, textFont, fala_ui::TrayText(), 17.5, 0);
-    FalaDrawText(ageText(row.remaining), 22, y + 32.0 + odd, metaFont, fala_ui::TrayMeta(), 11, 0);
     const CGFloat buttonY = y + (54.5 - 27) / 2;
     const NSRect copy = NSMakeRect(NSWidth(self.bounds) - 22 - 55, buttonY, 27, 27);
     const NSRect erase = NSMakeRect(NSMaxX(copy) + 1, buttonY, 27, 27);
+    // A frase e a meta param 12 px antes de copiar. O resto vira reticências, e o recorte guarda a frase inteira.
+    const CGFloat textWidth = NSMinX(copy) - 12 - 22;
+    FalaDrawText(FalaFit(utf(row.clip.text.value()), textFont, textWidth, 0), 22, y + 12.5 - odd, textFont,
+                 fala_ui::TrayText(), 17.5, 0);
+    FalaDrawText(FalaFit(ageText(row.remaining), metaFont, textWidth, 0), 22, y + 32.0 + odd, metaFont,
+                 fala_ui::TrayMeta(), 11, 0);
     FalaCopyIcon(copy);
     FalaTrashIcon(erase);
     copies_.push_back(RowHit{copy, row.clip.id});
