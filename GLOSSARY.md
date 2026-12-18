@@ -1,15 +1,15 @@
-# Fala
+# Fala!
 
 Vocabulário do ditado local no Mac. Estas palavras são as da interface e as do PRD. A lista de evitar vale para o que a pessoa vê. O PRD pode nomear o Wispr Flow e falar em transcrição quando descreve o modelo.
 
 ## Language
 
-**Fala**:
+**Fala!**:
 O aplicativo de ditado para macOS que transforma fala em texto no próprio aparelho.
-_Avoid_: Flow, Wispr
+_Avoid_: Fala, Flow, Wispr
 
 **Tomada**:
-Uma fala contínua, do começo ao fim, feita para o Fala.
+Uma fala contínua, do começo ao fim, feita para o Fala!.
 _Avoid_: sessão, gravação, ditado
 
 **Texto**:
@@ -37,15 +37,15 @@ Um campo ativo que esconde o que a pessoa digita.
 _Avoid_: password, campo secreto
 
 **Cola**:
-A inserção de um texto no campo ativo, feita pelo Fala.
+A inserção de um texto no campo ativo, feita pelo Fala!.
 _Avoid_: paste, envio
 
 **Notch**:
-A região no alto da tela onde o Fala mostra a tomada e os recortes recentes. No Mac sem essa região, o mesmo lugar é a barra de menus.
+A região no alto da tela onde o Fala! mostra a tomada e os recortes recentes. No Mac sem essa região, o mesmo lugar é a barra de menus.
 _Avoid_: Dynamic Island, ilha
 
 **Dock**:
-O Dock do macOS. O ícone do Fala ali abre a janela da bandeja.
+O Dock do macOS. O ícone do Fala! ali abre a janela da bandeja.
 _Avoid_: barra flutuante, doca
 
 **Option direita**:

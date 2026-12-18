@@ -1,8 +1,8 @@
-# Fala
+# Fala!
 
 Ditado no Mac, com o modelo no aparelho. A pessoa fala e o texto entra no campo ativo. O mesmo texto fica um tempo na bandeja, no notch e no Dock.
 
-Ainda não há alvo de aplicativo neste repositório. Ninguém provou ainda que o Gemma 4 com áudio roda dentro de um app nativo no Mac, nem que acerta português do Brasil. Esse teste vem antes do projeto de app, porque a resposta escolhe a stack. A base abaixo trava o vocabulário, o que a primeira versão faz, e as decisões que custam desfazer.
+A prova nativa nomeou a stack. A linguagem é C++. O binding é a biblioteca mtmd do llama.cpp 0.8.0, build 12024, ligada no processo do Fala!. O modelo carrega na abertura e fica enquanto o app está aberto. O arquivo é o Gemma 4 E4B em GGUF Q4_0, com o projetor multimodal BF16, de `ggml-org/gemma-4-E4B-it-GGUF`. O registro e as medidas da família estão em [docs/adr/0001-gemma-no-aparelho.md](docs/adr/0001-gemma-no-aparelho.md). O corpus e o comando estão em `proof/`.
 
 ## Onde ler
 
@@ -16,3 +16,31 @@ Ainda não há alvo de aplicativo neste repositório. Ninguém provou ainda que 
 ## Conferir
 
 Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os termos e as seções estão no lugar. O comando não prova que uma tomada funciona.
+
+## Instalar pelo download
+
+Baixe o zip `Fala-0.1.0.zip`. Mova o `Fala.app` para a pasta Aplicativos e abra. Conceda o microfone e a acessibilidade. Na primeira tela, clique em Baixar. Os dois arquivos do modelo somam cerca de 5,6 GB e não vêm dentro do zip. O Fala! só começa o download se o volume tem o que ainda falta, mais 10%.
+
+Se o Gatekeeper disser que o Fala! não pode ser aberto porque é de um desenvolvedor não identificado, o zip foi assinado sem notarização. Abra o Fala! uma vez e feche o aviso. Em Ajustes do Sistema, Privacidade e Segurança, clique em "Abrir Mesmo Assim" na linha do Fala! e confirme com a senha. Um pacote notarizado não pede esse passo.
+
+## Instalar pelo código
+
+```sh
+git submodule update --init
+make
+make modelo-local
+make app
+open Fala.app
+```
+
+`git submodule update --init` traz o llama.cpp fixado na prova. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` liga os dois arquivos E4B de `proof/models` em `~/Library/Application Support/Fala/modelo`, sem copiar os gigabytes. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
+
+Se o Fala! aparece ligado na lista de Acessibilidade e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
+
+### Rodar os testes
+
+`make test` precisa de um terminal com Acessibilidade em Ajustes do Sistema, porque os testes de campo leem e escrevem num campo de texto de verdade. Num terminal sem essa permissão, os testes de campo falham, e a falha não é do Fala!. O teste de máquina traz a própria janela para a frente e digita nela por cerca de dois minutos. Enquanto ele roda, deixe o Mac parado. Um clique ou uma tecla em outra janela tira o foco e reprova a tomada.
+
+Cada tomada registra no log só números: o ruído da sala, o pico e quanto tempo teve voz. Áudio e texto não entram no log.
+
+O log do app sai no subsistema `com.fala.Fala`. Para ver ao vivo: `log stream --predicate 'subsystem == "com.fala.Fala"'`.

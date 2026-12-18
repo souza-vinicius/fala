@@ -1,14 +1,14 @@
-# Fala
+# Fala!
 
 ## Resumo
 
-O Fala é um ditado para macOS que roda no próprio Mac. A pessoa fala e o texto entra no campo em que ela já está. O mesmo texto vira um recorte na bandeja, visível no notch e no Dock, para colar de novo. O modelo é Gemma 4 e o áudio não sai da máquina.
+O Fala! é um ditado para macOS que roda no próprio Mac. A pessoa fala e o texto entra no campo em que ela já está. O mesmo texto vira um recorte na bandeja, visível no notch e no Dock, para colar de novo. O modelo é Gemma 4 e o áudio não sai da máquina.
 
 ## Contexto
 
 O Wispr Flow já faz o gesto de falar e ter texto no campo ativo, em qualquer aplicativo. A [página de recursos do Wispr Flow](https://wisprflow.ai/features) descreve pontuação, retirada de vícios de fala e atalhos de voz que colam um texto salvo antes. O [artigo sobre começar a ditar](https://docs.wisprflow.ai/articles/6409258247-starting-your-first-dictation) descreve o uso breve da área de transferência no Mac para inserir o texto, com tentativa de devolver a cópia anterior.
 
-O Fala cobre esse gesto do dia a dia, com duas diferenças pedidas. O modelo fica no aparelho. Os trechos falados ficam numa bandeja temporária, e continuam lá quando a área de transferência volta ao que era.
+O Fala! cobre esse gesto do dia a dia, com duas diferenças pedidas. O modelo fica no aparelho. Os trechos falados ficam numa bandeja temporária, e continuam lá quando a área de transferência volta ao que era.
 
 ## Problema e quem usa
 
@@ -23,31 +23,31 @@ A primeira versão é para uma pessoa, no próprio Mac. Sem equipe e sem conta. 
 - Depois de uma tomada, a área de transferência tem o que a pessoa deixou nela.
 - Com o modelo já no disco, a tomada funciona sem rede.
 
-O tempo de Escrevendo ainda não foi medido. A primeira versão precisa mostrar esse estado. O número de segundos entra quando houver um build para cronometrar, do fim da fala até o texto no campo.
+No Mac da prova, com o modelo já carregado e o pensamento desligado, a tomada curta do corpus com deploy levou 997 ms do fim da fala até o texto no campo. A de pull request levou 506 ms e o texto entrou no campo. O modelo carregou uma vez. Contra o texto falado, ligado e desligado erram parecido, e o desligado é de 5 a 7 vezes mais rápido. O pensamento permanece desligado.
 
-## O que o Fala faz
+## O que o Fala! faz
 
 A pessoa coloca o cursor num campo. Começa a tomada pelo atalho ou pelo controle do notch. Fala. Encerra a tomada. O notch mostra Ouvindo e depois Escrevendo. O texto entra no campo, a tomada termina entregue, e o recorte sobe ao topo da bandeja.
 
-O destino é o campo que estava ativo quando a tomada começou. Se o foco mudar antes do texto chegar, o texto não entra em lugar nenhum. A tomada termina guardada. O mesmo vale quando não há campo ativo, ou quando o texto não consegue entrar no campo. O recorte fica no topo da bandeja. O notch diz que o texto não entrou no campo e oferece a cola.
+O destino é o campo que estava ativo quando a tomada começou. Se o foco mudar antes do texto chegar, o texto não entra em lugar nenhum. A tomada termina guardada. O mesmo vale quando não há campo ativo, ou quando o texto não consegue entrar no campo. O recorte fica no topo da bandeja. O notch diz que o texto não entrou no campo e oferece a cola. Quando a cola pelo notch não entra, o aviso é o mesmo: o texto não entrou no campo.
 
-Esc cancela a tomada enquanto ela está Ouvindo ou Escrevendo. Nada é escrito e nenhum recorte nasce. A tomada termina descartada. Áudio vazio e falha do modelo também terminam descartada, e o notch diz qual dos casos aconteceu.
+Esc cancela a tomada enquanto ela está Ouvindo ou Escrevendo. Nada é escrito e nenhum recorte nasce. A tomada termina descartada. Áudio sem fala termina descartada com o aviso O áudio veio vazio., sem chamar o modelo, e o áudio é solto. Sem fala quer dizer menos de 300 ms com voz. Um trecho de 30 ms tem voz quando passa de -35 dBFS, ou quando passa de -50 dBFS e fica 15 dB acima do ruído da sala. Silêncio, ruído de fundo, ventoinha e estalo curto não chamam o modelo, que inventaria uma frase. Resposta do modelo só com marcas de controle, e falha do modelo, terminam descartada com o aviso O modelo falhou, sem recorte. Na falha do modelo, Tentar de novo começa uma tomada nova pelo mesmo caminho do toque no notch, com as mesmas regras de permissão e de campo de senha.
 
-Existe uma tomada por vez. Enquanto uma tomada está Escrevendo, o atalho não começa outra e o notch não cola recorte.
+Existe uma tomada por vez. Enquanto uma tomada está Escrevendo, o atalho não começa outra e o notch não cola recorte. A cópia pela janela da bandeja funciona durante Escrevendo.
 
-Em campo de senha o atalho não começa a tomada. O notch diz que o Fala não dita ali. A regra vale para o campo que o macOS reconhece como senha. Um campo de senha de página web que não se declara assim fica fora dessa garantia.
+Em campo de senha o atalho não começa a tomada. O cartão diz Campo de senha e O Fala! não abre tomada em campos de senha. A cola nesse campo também não acontece: nada é escrito e a área de transferência não muda. A regra vale para o campo que o macOS reconhece como senha. Um campo de senha de página web que não se declara assim fica fora dessa garantia.
 
-O atalho padrão é a Option direita. A mesma tecla aceita toque e segura. No toque, um aperto começa e o próximo termina. Na segura, a pessoa mantém a tecla apertada enquanto fala e solta para encerrar. Soltar cedo deixa a tomada Ouvindo. A pessoa pode trocar a tecla. Os dois modos vão com ela.
+O atalho padrão é a Option direita. A mesma tecla aceita toque e segura. Menos de 300 ms é toque. 300 ms ou mais é segura. No toque, um aperto começa e o próximo termina. Na segura, a pessoa mantém a tecla apertada enquanto fala e solta para encerrar. Soltar antes do limiar deixa a tomada Ouvindo. A janela da bandeja deixa escolher outra tecla. A tecla nova usa a mesma permissão de acessibilidade e começa a tomada como a Option direita, em toque e em segura. Durante Ouvindo, a tecla ou o notch encerram a tomada em curso, qualquer que tenha sido a origem.
 
 O controle do notch só faz toque. Não há como segurar aquele controle.
 
-A partir de 25 segundos em Ouvindo, o notch mostra quanto falta. Aos 30 segundos a tomada encerra sozinha, porque esse é o limite de áudio do modelo. O texto desses 30 segundos segue o mesmo caminho de uma tomada encerrada pela pessoa.
+A partir de 25 segundos em Ouvindo, o notch mostra quanto falta. Aos 30 segundos a tomada encerra sozinha e segue para Escrevendo, porque esse é o limite de áudio do modelo. Uma fala maior que esse teto não é juntada. O texto desses 30 segundos segue o mesmo caminho de uma tomada encerrada pela pessoa.
 
-No Mac sem notch, os mesmos controles ficam na barra de menus.
+Numa tela sem notch, não há cartão no topo e não há notch falso. O Fala! fica num item da barra de menus. O menu é um painel escuro ancorado nesse item: Ouvir, com a tecla, Colar último recorte e Abrir bandeja. O clique com o botão direito no item, ou com Control, abre um menu só com Encerrar Fala!. Ouvir é o controle do notch e só faz toque. O HUD mostra os estados da tomada, 10 pt abaixo da barra e 16 pt da borda direita, e some no ocioso e com o menu aberto. A troca entre notch e barra acontece sem reabrir o app, quando os parâmetros da tela mudam.
 
-O notch mostra os três recortes mais recentes. Escolher um deles cola o recorte no campo ativo, sem tirar o foco desse campo.
+O notch mostra os três recortes mais recentes. Escolher um deles cola o recorte no campo ativo, sem tirar o foco desse campo. O botão daquele recorte fica Colado, no fundo brasa suave e desabilitado, por 2,2 segundos. A lista continua aberta. Na tomada entregue, o trecho que entrou no campo ganha um realce brasa que vai de 22% a zero em 1,9 segundos. Se o campo não informar o retângulo, o Fala! não desenha o realce e não avisa.
 
-O ícone no Dock abre a janela da bandeja, com todos os recortes. Como essa janela toma o foco, ali a pessoa copia um recorte para a área de transferência ou apaga um recorte. Copiar é um pedido da pessoa e substitui o que estava copiado, como qualquer cópia. A mesma janela troca o atalho e mostra o que está perto de expirar.
+A pessoa abre o Fala! e ele permanece aberto. Ele não abre no login. O modelo carrega nessa abertura e fica carregado enquanto o Fala! estiver aberto. Encerrar libera o modelo antes do processo sair, também no meio de uma tomada ou da carga. O ícone no Dock abre a janela da bandeja, com todos os recortes. Como essa janela toma o foco, ali a pessoa copia um recorte para a área de transferência ou apaga um recorte. Copiar é um pedido da pessoa e substitui o que estava copiado, como qualquer cópia, também durante Escrevendo. O aviso Recorte copiado. fica 2,6 segundos. Apagar tira o recorte da lista e oferece Desfazer por 5 segundos. Desfazer devolve o recorte na mesma posição. O recorte sai do disco quando o aviso some ou quando a janela fecha. A mesma janela troca o atalho, no keycap, e mostra o que está perto de expirar. O seletor Toque/Segura não escolhe o gesto: a mesma tecla faz toque e segura. Onde o protótipo escreve o modo, a interface mostra a tecla.
 
 ## Experiência
 
@@ -57,7 +57,7 @@ Tomada.
 2. A pessoa aperta a Option direita, ou o controle do notch.
 3. Um som curto marca Ouvindo.
 4. A pessoa fala. No toque, aperta de novo para encerrar. Na segura, solta a tecla.
-5. O texto aparece no campo. O recorte aparece no notch.
+5. O texto aparece no campo, com o realce brasa do trecho que entrou. O recorte aparece no notch.
 
 Colar de novo.
 
@@ -67,24 +67,26 @@ Colar de novo.
 
 Achar um recorte mais antigo.
 
-1. A pessoa clica no ícone do Fala no Dock.
+1. A pessoa clica no ícone do Fala! no Dock.
 2. Escolhe um recorte na janela da bandeja e copia.
 3. Volta ao campo e cola com Cmd+V.
 
-Antes da primeira tomada, o Fala explica cada permissão com as próprias palavras e leva a pessoa até ela. O microfone é um pedido do sistema. A acessibilidade e o monitoramento de entrada são interruptores nos Ajustes do Sistema, e a tela do Fala abre o painel certo. Sem microfone, sem acessibilidade ou sem monitoramento de entrada, o atalho padrão não começa a tomada. O controle do notch ainda pede microfone e acessibilidade.
+Antes da primeira tomada, a ordem é a do protótipo. Se falta o modelo, a primeira janela é o download. A rede só começa no clique em Baixar. Enquanto baixa, a janela mostra a barra, a porcentagem e o tempo restante: o que falta dividido pela taxa média dos últimos 10 segundos, arredondado para cima em minutos. Nos primeiros 3 segundos o tempo fica em branco. No fim, a janela Pronto oferece Começar. Começar abre as permissões se falta alguma. Se não falta, fecha. A janela de permissões lista as duas linhas, Microfone e Acessibilidade, sempre visíveis, com ícone, nome, ajuda e interruptor no estado real. A ajuda da Acessibilidade cobre a cola e a Option direita. O rodapé mostra quantas foram concedidas, de 2, e o botão Continuar, habilitado só com 2 de 2. Continuar fecha a janela e deixa o cartão ocioso. Clicar num interruptor desligado faz o pedido ao sistema de hoje. Um interruptor ligado abre o painel daquela permissão nos Ajustes do Sistema. A janela confere as permissões a cada 1 segundo e quando o Fala! volta a ser o app ativo. Os interruptores mudam. A janela não avança sozinha. A Option direita passa a valer assim que a acessibilidade está concedida. Sem microfone ou sem acessibilidade, o atalho não começa a tomada, seja a Option direita ou a tecla que a pessoa escolheu. O controle do notch pede as mesmas duas.
 
-Sem o modelo no disco, a primeira tela é o download. Se o download parar, a tela diz que falhou e oferece tentar de novo. Sem o arquivo completo, não há tomada.
+Se a transferência cair, o parcial fica e Tentar de novo continua de onde parou. No fim de cada arquivo o Fala! confere o SHA-256 da revisão fixada. Se não bate, apaga o parcial. Se o download parar, ou se o volume não tem o que falta mais 10%, a tela diz que falhou e oferece tentar de novo. Sem o arquivo completo e conferido, não há tomada. Quando o download termina, o modelo começa a carregar. Permissões e download são janelas separadas, nessa ordem: download, Pronto, permissões.
 
 ## Requisitos
 
-- A tomada começa e termina pela Option direita, ou pelo controle do notch. Sem notch, o controle fica na barra de menus. A tecla aceita toque e segura. O controle do notch só faz toque. A pessoa pode trocar a tecla, e os dois modos vão com ela. Esc cancela durante Ouvindo e Escrevendo. A partir de 25 segundos em Ouvindo o notch mostra o tempo restante, e aos 30 segundos a tomada termina sozinha. Os estados visíveis são Ouvindo e Escrevendo. Existe uma tomada por vez.
-- Toda tomada termina entregue, guardada ou descartada. Entregue põe o texto no campo que estava ativo no começo e cria o recorte. Guardada cria o recorte sem escrever em campo nenhum, e o aviso diz que o texto não entrou no campo. Descartada não cria recorte e não escreve nada. Em campo que o macOS reconhece como senha não há tomada.
+- A pessoa abre o Fala! e ele permanece aberto, com o ícone no Dock. Ele não abre no login. O modelo carrega nessa abertura e fica carregado enquanto o Fala! estiver aberto. Encerrar libera o modelo antes do processo sair, também no meio de uma tomada ou da carga. Sem notch, o clique com o botão direito no item da barra de menus, ou com Control, oferece Encerrar Fala!.
+- A tomada começa e termina pela Option direita, ou pelo controle do notch. Sem notch, o controle fica no item da barra de menus, e o HUD mostra o estado da tomada. A tecla aceita toque e segura. Menos de 300 ms é toque. 300 ms ou mais é segura. No toque, o próximo aperto encerra. Na segura, soltar encerra. O controle do notch só faz toque. A janela da bandeja deixa escolher outra tecla. A tecla nova usa a mesma permissão de acessibilidade e começa a tomada como a Option direita, em toque e em segura. Durante Ouvindo, a tecla ou o notch encerram a tomada em curso, qualquer que tenha sido a origem. Esc cancela durante Ouvindo e Escrevendo. A partir de 25 segundos em Ouvindo o notch mostra o tempo restante, e aos 30 segundos a tomada termina sozinha e segue para Escrevendo. Uma fala maior que esse teto não é juntada. Os estados visíveis são Ouvindo e Escrevendo. Existe uma tomada por vez. Durante Escrevendo, outra tomada não começa e o notch não cola. A cópia pela janela da bandeja funciona durante Escrevendo.
+- Toda tomada termina entregue, guardada ou descartada. Entregue põe o texto no campo que estava ativo no começo, no ponto do cursor, e cria o recorte. O texto que já estava selecionado permanece. Guardada cria o recorte sem escrever em campo nenhum, e o aviso diz que o texto não entrou no campo. Quando a cola pelo notch não entra, o aviso é o mesmo. Descartada não cria recorte e não escreve nada. Áudio sem fala termina descartada com o aviso O áudio veio vazio., sem chamar o modelo, e o áudio é solto. Resposta do modelo só com marcas de controle termina descartada com o aviso O modelo falhou, sem recorte. Na falha do modelo, Tentar de novo começa uma tomada nova. Entregue realça o trecho que entrou no campo. Em campo que o macOS reconhece como senha não há tomada. A cola nesse campo não acontece: o aviso é Campo de senha, O Fala! não abre tomada em campos de senha., nada é escrito e a área de transferência não muda.
 - O texto que entra no campo e no recorte é a fala inteira da tomada, sem marcas de controle do modelo e sem corte no meio.
-- Depois de uma tomada, ou de uma cola pelo notch, a área de transferência tem o mesmo conteúdo de antes, seja texto, arquivo ou imagem. Se a pessoa copiar outra coisa nesse intervalo, a cópia nova permanece. Só o botão de copiar da janela da bandeja substitui o conteúdo.
-- O notch mostra os três recortes mais recentes e cola qualquer um deles no campo ativo. A janela da bandeja, aberta pelo Dock, lista todos os recortes, copia e apaga. Um recorte some 24 horas depois de nascer, mesmo com o Fala fechado, ou quando a bandeja passa de 30 recortes. Sai o mais antigo. Colar de novo não muda o prazo nem a ordem. A pessoa pode apagar um antes. Um recorte que some sai também do disco.
+- Depois de uma tomada, ou de uma cola pelo notch, a área de transferência tem o mesmo conteúdo de antes, seja texto, arquivo ou imagem. Se a pessoa copiar outra coisa nesse intervalo, a cópia nova permanece. Só o botão de copiar da janela da bandeja substitui o conteúdo. Essa cópia vale também durante Escrevendo.
+- O notch mostra os três recortes mais recentes e cola qualquer um deles no campo ativo. A cola deixa esse botão em Colado por 2,2 segundos. A janela da bandeja, aberta pelo Dock, lista todos os recortes, copia e apaga. Um recorte some 24 horas depois de nascer, mesmo com o Fala! fechado, ou quando a bandeja passa de 30 recortes. Sai o mais antigo. Quando o prazo e o teto vencem no mesmo passe, saem primeiro os recortes que passaram do prazo e depois o teto. Colar de novo não muda o prazo nem a ordem. A pessoa pode apagar um antes. Desfazer, por 5 segundos, devolve o recorte na mesma posição. O recorte sai do disco quando o aviso de apagado some ou quando a janela fecha. Se o prazo vence enquanto o aviso está aberto, o recorte não volta.
 - O áudio fica só na memória e é descartado quando a tomada termina, em qualquer dos três finais. Os recortes ficam no disco local deste usuário, fora do iCloud e do backup do Time Machine. Durante um empréstimo da área de transferência, outro aplicativo que observa a área pode ver o texto.
-- O modelo é um Gemma 4 com áudio, no aparelho. O alvo mínimo é um Mac Apple Silicon com 16 GB de memória unificada. A interface está em português do Brasil.
-- A única conexão de rede do Fala é o download do modelo, quando a pessoa pede. Sem telemetria, sem relatório de falha enviado e sem busca de atualização. O código é público. A instalação é por download ou pelo código. Não há pacote na Mac App Store. O atalho padrão pede microfone, acessibilidade e monitoramento de entrada.
+- O modelo é um Gemma 4 com áudio, no aparelho. Ele carrega quando o app abre e fica carregado enquanto o Fala! estiver aberto. O alvo mínimo é um Mac Apple Silicon com 16 GB de memória unificada. A interface está em português do Brasil.
+- A única conexão de rede do Fala! é o download do modelo, quando a pessoa pede. Sem telemetria, sem relatório de falha enviado e sem busca de atualização. O código é público. A instalação é por download ou pelo código. Não há pacote na Mac App Store. O atalho pede microfone e acessibilidade. As duas linhas ficam sempre visíveis, com interruptor, contagem e Continuar. Continuar só fecha a janela com 2 de 2. A conferência de 1 segundo e a volta ao app ativo atualizam os interruptores. A janela não avança sozinha. Se faltam o modelo e as permissões, a primeira janela é o download. Pronto vem depois. As permissões vêm em seguida, se falta alguma.
+- O download mostra o andamento dos dois arquivos, a porcentagem e o tempo restante, e não bloqueia a interface. O tempo restante fica em branco nos primeiros 3 segundos. A rede só começa no clique em Baixar. Uma queda guarda o parcial e a tentativa seguinte continua desse ponto. Cada arquivo é conferido pelo SHA-256 da revisão fixada. Hash que não bate apaga o parcial e termina em falha. Sem espaço para o que falta mais 10%, a mesma tela de falha aparece e a rede não abre. Ao terminar, a janela diz Pronto para ouvir e o modelo começa a carregar. Começar segue para as permissões, ou fecha se elas já estão concedidas.
 
 ## Fora de escopo
 
@@ -92,19 +94,17 @@ Sem o modelo no disco, a primeira tela é o download. Se o download parar, a tel
 - Conta, login, sincronização e recortes compartilhados.
 - Tom de voz diferente por aplicativo.
 - Atalho de voz que expande um texto salvo antes.
-- Editor de texto dentro do Fala, texto com negrito ou link, e dicionário de nomes.
+- Editor de texto dentro do Fala!, texto com negrito ou link, e dicionário de nomes.
 - Modelo na nuvem, Mac Intel, e arquivo permanente do que foi falado.
 - Atualização automática do aplicativo.
 - Instalação pela Mac App Store.
 
 ## Perguntas abertas
 
-- Como juntar uma fala maior que 30 segundos num único texto, e se esse texto presta para um e-mail. A documentação de áudio do Gemma 4 limita cada trecho a 30 segundos. No Fala isso não foi medido.
-- Quão bem o Gemma 4 acerta português do Brasil, com termos em inglês no meio, se pontua o texto, e se tira vícios de fala sem apagar uma palavra que a pessoa quis dizer. Nada disso foi medido. A amostra de transcrição da página de áudio do Gemma sai sem pontuação. O guia oficial do modelo mostra Python, e um caminho dentro do app nativo não foi provado.
-- Qual arquivo de modelo Gemma 4 cabe num Mac de 16 GB e ainda termina uma tomada curta enquanto a pessoa espera. A família está decidida. O arquivo, não.
-- Se o modelo fica carregado enquanto o Fala está aberto, ou só depois da primeira tomada, e quando sai da memória. Um projeto de terceiros relata cerca de 12 segundos para carregar o E4B. Esse número não foi medido aqui.
+- Como uma versão seguinte juntaria uma fala maior que o teto da escuta num único texto, e se esse texto presta para um e-mail. Nesta versão a tomada termina nesse teto e segue para Escrevendo. A documentação de áudio do Gemma 4 limita cada trecho. A junção não foi medida.
+- Quão bem o Gemma 4 acerta português do Brasil, com termos em inglês no meio, se pontua o texto, e se tira vícios de fala sem apagar uma palavra que a pessoa quis dizer. A prova nativa anotou erros e pontuação no ADR do Gemma. O dono ainda julga se isso presta. A amostra de transcrição da página de áudio do Gemma sai sem pontuação.
+- Qual arquivo de modelo Gemma 4 cabe num Mac de 16 GB e ainda termina uma tomada curta enquanto a pessoa espera. A prova nomeou o arquivo no ADR do Gemma. A medida de memória foi neste Mac, não num Mac de 16 GB.
 - O macOS não oferece uma API pública para desenhar dentro do notch. Se esse desenho for frágil, a barra de menus cumpre o mesmo papel. O requisito é o controle no alto da tela, mais a janela no Dock.
-- Quanto tempo um aperto precisa durar para ser segura, e não toque. O PRD descreve o gesto. O limiar em milissegundos fica para o build.
 
 ## Premissas
 
@@ -118,4 +118,6 @@ Sem o modelo no disco, a primeira tela é o download. Se o download parar, a tel
 - Confiança média. O recorte fica no disco local para durar as 24 horas entre um reinício e outro.
 - Confiança alta. O código é público e a instalação não passa pela Mac App Store.
 - Confiança alta. A Option direita é o atalho padrão, e a mesma tecla aceita toque e segura.
+- Padrão reversível. O seletor Toque/Segura não escolhe o gesto. Onde o protótipo mostra o modo, a interface mostra a tecla, como no keycap.
+- Padrão reversível. Antes do clique em Baixar, a janela usa o leiaute da falha, sem barra, com o botão Baixar, o título Preparando o Fala! e a linha O Fala! precisa do modelo neste Mac. O protótipo não tem esse estado. A rede só começa nesse clique.
 - Confiança baixa. Dá para tratar a transcrição e a limpeza de vícios de fala como resolvidas. Hoje as duas são meta, não medida.

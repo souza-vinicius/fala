@@ -1,0 +1,5 @@
+id	kind	text
+curto-deploy	curto	Avisa o time que o deploy ficou para amanhã.
+curto-review	curto	Manda a nota do pull request para o financeiro hoje.
+vazio	vazio	
+teto	teto	Hoje de manhã eu revisei o e-mail para o cliente. O ponto principal é que o deploy do aplicativo atrasou por causa de um teste que falhou na sexta. Preciso explicar sem jargão demais, e o termo staging fica no meio porque é o nome do ambiente. A entrega completa fica para terça, depois que o time confirmar o banco. Se alguém perguntar antes, diga que o recado já está com a pessoa responsável e que o prazo novo sai hoje.

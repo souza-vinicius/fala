@@ -1,4 +1,4 @@
-# Fala
+# Fala!
 
 Leia isto antes de mudar comportamento, cópia de interface ou documento de produto.
 
@@ -8,6 +8,8 @@ Leia isto antes de mudar comportamento, cópia de interface ou documento de prod
 2. `docs/prd.md`, quando for decidir se a primeira versão inclui um comportamento.
 3. `docs/diretrizes.md`, quando o PRD não desempatar.
 4. `docs/adr/`, quando a mudança mexer em onde a fala vira texto, em como a bandeja se relaciona com a área de transferência, na distribuição, ou no atalho da tomada.
+5. `docs/arquitetura.md`, quando for colocar um módulo no app. O racional está em `docs/arquitetura-racional.md`. A prova do Gemma nativo escolhe a stack. Este mapa não escolhe.
+6. `docs/plano.md`, quando for implementar. A ordem e o que pode correr junto estão lá.
 
 ## Forma dos dados
 
@@ -22,13 +24,19 @@ Os nomes em código seguem o glossário.
 
 Um `Take` passa de `listening` para `writing`. Termina em `delivered` quando o texto entra no campo que estava ativo no começo. Termina em `held` quando o recorte fica só na bandeja. Termina em `discarded` quando não há texto: cancelamento durante `listening` ou `writing`, áudio vazio ou falha do modelo. Existe um `Take` por vez. O áudio de um `Take` nunca vai para o disco.
 
-O prazo e o teto da bandeja têm uma fonte só, os requisitos do PRD.
+O prazo, o teto e os outros números que a pessoa lê estão nos requisitos do PRD. O app usa as constantes de `src/fala/limits.hpp`. A conferência falha se os dois discordarem.
 
 ## O que fazer
 
 Use as palavras do glossário na interface e nos documentos. Mantenha áudio e texto no Mac. A única rede é o download do modelo que a pessoa inicia. Escreva no campo primeiro. Use o pasteboard só quando essa escrita falhar. A bandeja é o lugar do recorte.
 
 Ao mudar uma regra que a pessoa percebe, atualize o requisito no PRD na mesma mudança. Ao criar uma palavra nova do produto, acrescente o termo no glossário na mesma mudança.
+
+## Direção da interface
+
+A interface segue o protótipo do Open Design `fala-qoder-deepseek`. O protótipo vale mais do que o texto escrito. Quando a cópia, o PRD ou outro documento cortam ou trocam um elemento, um texto, um estado ou um controle do protótipo, vale o protótipo. O aplicativo Notas do protótipo é só ilustração. O campo ativo permanece claro. O Fala! é um cartão preto sob o notch. Ouvindo é o cartão do protótipo. Em Entregue a frase aparece no campo. Em Guardada o campo permanece como estava e o cartão oferece a cola. Um acento só marca o estado e a frase que acabou de entrar.
+
+Esse protótipo é a referência visual. No arquivo do protótipo, a página se apresenta como ditado, o botão diz Colar e a barra do Notas cita o iCloud. Essas três formas ficam de fora.
 
 ## Memória entre sessões
 
@@ -44,7 +52,7 @@ Ao terminar uma tarefa, grave com `add_memory` cada item novo de um destes tipos
 
 Cada memória é uma frase em português que começa pelo tipo e termina com `Fonte:`, apontando para o arquivo, o commit, o PR ou a página. Use `infer: false` e `metadata` com `categoria`, `fontes` e `verificado_em`. Antes de gravar, busque um item parecido. Se ele existir, atualize esse item.
 
-O Mem0 fica fora da máquina. Ele nunca recebe texto ditado, recorte, áudio, segredo ou dado de quem usa o Fala. Prazo, teto e outros números do PRD também ficam fora, porque o PRD é a fonte deles. A memória aponta para o arquivo.
+O Mem0 fica fora da máquina. Ele nunca recebe texto ditado, recorte, áudio, segredo ou dado de quem usa o Fala!. Prazo, teto e outros números do PRD também ficam fora, porque o PRD é a fonte deles. A memória aponta para o arquivo.
 
 Se o Mem0 não responder, siga a tarefa e diga no relatório final o que não foi gravado.
 
@@ -54,4 +62,6 @@ Os commits deste repositório usam o autor Vinicius Pereira de Souza e o e-mail 
 
 ## Pronto quando
 
-`scripts/check-foundation.sh` termina com código 0 e a última linha diz o que foi conferido. O requisito ou o termo novo está no arquivo que a ordem de leitura indica. A decisão, a armadilha ou o fato de ambiente novo está no Mem0. Uma tomada funcionando é outra prova, e ela espera um build.
+`make test` termina com código 0. `scripts/check-foundation.sh` termina com código 0 e a última linha diz o que foi conferido. Para mudança de comportamento, o app gerado por `make app` é exercitado. O requisito ou o termo novo está no arquivo que a ordem de leitura indica. A decisão, a armadilha ou o fato de ambiente novo está no Mem0.
+
+Uma decisão em aberto não bloqueia a implementação. Aplique um padrão reversível, registre no PRD e no docs/decisions.tsv, e liste no relatório final.
