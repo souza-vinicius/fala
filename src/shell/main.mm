@@ -283,6 +283,13 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 - (void)showPicture:(const fala::Picture&)picture {
   shown = picture;
   listen = picture.listen;
+  // Só o estado do cartão vai para o log, nunca o texto. Serve para conferir a tomada de fora do app.
+  if (picture.card.index() != lastCard.index()) {
+    const char* state = std::holds_alternative<fala::CardListening>(picture.card)  ? "ouvindo"
+                        : std::holds_alternative<fala::CardWriting>(picture.card) ? "escrevendo"
+                                                                                  : "repouso";
+    fala_log_line((std::string("Fala! cartão: ") + state).c_str());
+  }
   lastCard = picture.card;
   if (picture.chime) {
     AudioServicesPlaySystemSound(1104);
@@ -812,6 +819,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 }
 
 - (CGEventRef)handleEvent:(CGEventRef)event type:(CGEventType)type {
+  fala::note_paste_event(event, type);
   if (fala::paste_in_flight() || CGEventGetIntegerValueField(event, kCGEventSourceUserData) == fala::kPasteMark) {
     return event;
   }
@@ -844,6 +852,13 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     }
     [self attempt:^fala::Picture { return fala::tap_escape([self top], [self now]); }];
     return nil;
+  }
+  // Outra tecla com a Option direita apertada é acorde. O domínio decide se a tomada some, e a tecla
+  // segue para o app, para Option mais seta e os acentos continuarem iguais.
+  if (type == kCGEventKeyDown && listen.count(fala::Key{code}) == 0 &&
+      std::holds_alternative<fala::CardListening>(lastCard)) {
+    [self attempt:^fala::Picture { return fala::shortcut_chord([self top], [self now]); }];
+    return event;
   }
   fala::Edge edge = fala::Edge::down;
   BOOL relevant = NO;
@@ -890,6 +905,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
   CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tapPort, 0);
   CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+  fala::attach_paste_tap(source);
   CGEventTapEnable(tapPort, true);
   fala_log_line("Fala! Option direita pronta");
 }

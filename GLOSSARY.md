@@ -79,5 +79,5 @@ A tomada cujo texto virou recorte sem entrar em campo nenhum.
 _Avoid_: rascunho, falha, pendente
 
 **Descartada**:
-A tomada que terminou sem texto, por cancelamento, áudio vazio ou falha do modelo.
+A tomada que terminou sem texto, por cancelamento, áudio vazio, falha do modelo, ou outra tecla apertada junto com a tecla da tomada.
 _Avoid_: cancelada, erro, perdida

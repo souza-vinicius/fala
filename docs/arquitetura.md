@@ -31,6 +31,11 @@ on edge(key, edge, now):
 on escape(now):
     picture = top.cancel(now)
     paint(picture)
+
+on other_key_down(key, now):
+    if the card is listening and key is not in listen:
+        paint(top.chord(now))
+    let the key through
 ```
 
 `gesture` decide se a tecla é o atalho. O shell não compara Option esquerda com Option direita. `listen` é o conjunto que o tap observa: a tecla do atalho e, se a tomada em curso nasceu de uma tecla, essa tecla. Trocar o atalho no meio de uma segura ainda entrega o soltar.
@@ -109,7 +114,7 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 
 Atalho, notch, barra de menus e janela do Dock importam `Top`, `TrayWindow` ou `Gate`. Importar `State`, `Tray`, `Audio`, `Pasteboard`, `Field` ou `Speech` a partir dessas superfícies quebra o build. A raiz é o único código que nomeia `Deps`.
 
-O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. As linhas do app vão para o log do sistema no subsistema `com.fala.Fala`, categoria `app`. O comando é `log stream --predicate 'subsystem == "com.fala.Fala"'`. Ao encerrar, solta a porta de fala antes do processo sair. Enquanto a janela de permissões está aberta, o relógio confere as permissões. Voltar a ser o app ativo também confere. A Option direita é instalada quando a acessibilidade chega. `card_view.mm` pinta o cartão, o HUD e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta o item da barra e o menu escuro quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. O realce da frase entregue e o ícone do Dock saem do mesmo desenho. Nenhuma dessas vistas guarda fase.
+O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. As linhas do app vão para o log do sistema no subsistema `com.fala.Fala`, categoria `app`. O comando é `log stream --predicate 'subsystem == "com.fala.Fala"'`. A cada troca de cartão o log diz só o estado, ouvindo, escrevendo ou repouso, nunca o texto. Ao encerrar, solta a porta de fala antes do processo sair. Enquanto a janela de permissões está aberta, o relógio confere as permissões. Voltar a ser o app ativo também confere. A Option direita é instalada quando a acessibilidade chega. `card_view.mm` pinta o cartão, o HUD e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta o item da barra e o menu escuro quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. O realce da frase entregue e o ícone do Dock saem do mesmo desenho. Nenhuma dessas vistas guarda fase.
 
 Ouvindo e Escrevendo são fases de um estado. Não são pacotes em sequência.
 
@@ -130,6 +135,9 @@ fn Top.cancel(now: Instant) -> Picture
     = not implemented
 
 fn Top.cola(id: ClipId, now: Instant) -> Picture
+    = not implemented
+
+fn Top.chord(now: Instant) -> Picture
     = not implemented
 
 fn TrayWindow.view(now: Instant) -> TrayView
@@ -379,6 +387,12 @@ cancel(now):
         handed(token)  -> Speech.abandon(token)
     phase = idle { discarded cancelled }
 
+chord(now):
+    consumed = false
+    if phase is listening and origin is key and press is holding:
+        drop(Mic.stop())
+        phase = idle { none }
+
 end_listening(now):
     audio = Mic.stop()
     if Mic.silent(audio):
@@ -476,7 +490,17 @@ O dono fechou o corpo. O requisito está no PRD. Este mapa descreve a função.
 | Primeira tela | Se falta o modelo, `first_screen` devolve model, mesmo com permissão faltando. Pronto abre as permissões em seguida, se falta alguma. As duas linhas ficam visíveis. Continuar só fecha com as duas concedidas. |
 | Modelo residente | Desde 3/11/2026 a porta `Speech` roda no processo do Fala!. O modelo carrega na abertura e fica enquanto o app está aberto, para a tomada não pagar a carga fria. |
 | Fala maior que o teto | No teto da escuta, `advance` chama `end_listening` e a tomada segue para Escrevendo. Não há junção. |
+| Outra tecla na segura | `chord`, padrão reversível de 11/12/2026. Com a tecla da tomada ainda apertada, outra tecla que não é Esc encerra a tomada sem texto e sem aviso: o microfone fecha, o áudio é solto, o cartão volta ao repouso. A tecla nunca é engolida, e Option mais seta chega ao campo. No toque já armado e na tomada do notch, digitar não encerra. O som de Ouvindo já tocou na descida da tecla. |
 | Escrita no cursor | `write_and_read_back` insere no cursor. A seleção permanece. |
 | Como o processo sobe | Aplicativo que a pessoa abre, com ícone no Dock, e que permanece aberto. Não entra no login. |
 | Duração de Escrevendo | `Card.writing` não carrega duração. |
 | Desenho no notch | O shell desenha o cartão. Sem notch, o item da barra, o menu e o HUD chamam o mesmo `Top`. O realce da frase fica sobre o campo. O ícone do Dock entra no build. |
+
+## Costuras abertas
+
+Achadas na leitura de `src/ports/pasteboard.mm` e `src/shell/main.mm` em 11/12/2026. O corpo espera o dono. Nenhuma tem teste que a feche.
+
+| Pergunta | Onde mora |
+| --- | --- |
+| Quanto o empréstimo espera | `post_field_paste`. O tap do shell roda na thread principal e segura o Cmd+V até ser atendido, então a espera gira o run loop no modo `fala.emprestimo`, que só tem o tap, até o Cmd+V passar, e depois mais 300 ms, padrão reversível. Sem esse giro o campo colava sempre a cópia anterior; `tests/paste_wait` prova as duas coisas. Aberto: se 300 ms bastam em apps reais, e `restored` ainda vira entregue sem ler o campo. |
+| Secure Input ligado | O tap de `main.mm`. Com Secure Input ligado, o tap não recebe as teclas. O aperto da Option direita num campo de senha pode não chegar a `gesture`, e o aviso password não aparece. O código não consulta `IsSecureEventInputEnabled`. |

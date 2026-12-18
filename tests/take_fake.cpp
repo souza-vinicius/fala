@@ -488,6 +488,74 @@ void check_discarded() {
   CHECK(fala::paint_notch(done).phrase == "Esc antes do fim. Nada entrou no campo ativo.");
 }
 
+void check_chord() {
+  using std::chrono::milliseconds;
+  const auto quiet = [](const fala::Picture& picture) {
+    const auto* idle = std::get_if<fala::CardIdle>(&picture.card);
+    return idle != nullptr && std::holds_alternative<fala::NoticeNone>(idle->notice);
+  };
+  {
+    // Option direita mais seta: a tomada some sem aviso, e a seta segue para o campo.
+    Harness harness;
+    auto started = fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::down, kT0);
+    CHECK(std::holds_alternative<fala::CardListening>(started.card));
+    auto chord = fala::shortcut_chord(harness.top(), kT0 + milliseconds(60));
+    CHECK(!chord.consumed);
+    CHECK(quiet(chord));
+    CHECK(!chord.chime);
+    CHECK(harness.mic.stops == 1);
+    CHECK(harness.speech.calls == 0);
+    CHECK(harness.field.writes == 0);
+    CHECK(harness.pasteboard.borrows == 0);
+    auto released = fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::up, kT0 + milliseconds(90));
+    CHECK(quiet(released));
+    CHECK(harness.mic.starts == 1);
+    auto tray = fala::window_view(harness.window(), kT0 + milliseconds(100));
+    CHECK(tray.rows.empty());
+    check_audio_absent(harness, tray);
+  }
+  {
+    // A segura longa também é acorde enquanto a tecla está apertada.
+    Harness harness;
+    fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::down, kT0);
+    auto chord = fala::shortcut_chord(harness.top(), kT0 + std::chrono::seconds(2));
+    CHECK(quiet(chord));
+    CHECK(harness.speech.calls == 0);
+  }
+  {
+    // No toque a tecla já subiu. Digitar durante Ouvindo não encerra a tomada.
+    Harness harness;
+    fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::down, kT0);
+    fala::shortcut_edge(harness.top(), kShortcut, fala::Edge::up, kT0 + milliseconds(100));
+    auto typed = fala::shortcut_chord(harness.top(), kT0 + milliseconds(500));
+    CHECK(!typed.consumed);
+    CHECK(std::holds_alternative<fala::CardListening>(typed.card));
+    CHECK(harness.mic.stops == 0);
+  }
+  {
+    // A tomada do notch não tem tecla apertada.
+    Harness harness;
+    fala::notch_edge(harness.top(), fala::Edge::down, kT0);
+    auto typed = fala::shortcut_chord(harness.top(), kT0 + milliseconds(50));
+    CHECK(std::holds_alternative<fala::CardListening>(typed.card));
+    CHECK(harness.mic.stops == 0);
+  }
+  {
+    // Em repouso e em Escrevendo, a tecla passa e nada muda.
+    Harness harness;
+    auto idle = fala::shortcut_chord(harness.top(), kT0);
+    CHECK(!idle.consumed);
+    CHECK(quiet(idle));
+    harness.speech.hold = true;
+    auto writing = toque(harness, kT0 + milliseconds(10));
+    CHECK(std::holds_alternative<fala::CardWriting>(writing.card));
+    auto typed = fala::shortcut_chord(harness.top(), kT0 + milliseconds(20));
+    CHECK(!typed.consumed);
+    CHECK(std::holds_alternative<fala::CardWriting>(typed.card));
+    CHECK(harness.speech.abandons == 0);
+  }
+}
+
 void check_closed_paths(const fala::Limits& limits) {
   {
     Harness harness;
@@ -1146,6 +1214,7 @@ int main() {
     check_highlight();
     check_held();
     check_discarded();
+    check_chord();
     check_closed_paths(fala::Limits{});
     const auto dir = std::filesystem::temp_directory_path() / "fala-dominio-bandeja";
     std::filesystem::remove_all(dir);

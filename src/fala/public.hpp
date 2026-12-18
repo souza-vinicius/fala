@@ -10,6 +10,9 @@ class Top {
   virtual Picture gesture(Source source, Edge edge, Instant now) = 0;
   virtual Picture cancel(Instant now) = 0;
   virtual Picture cola(ClipId id, Instant now) = 0;
+  // Outra tecla desceu enquanto a tomada está Ouvindo. Com a tecla da tomada ainda apertada, é um
+  // acorde: a tomada termina sem texto e sem aviso. A tecla nunca é engolida.
+  virtual Picture chord(Instant now) = 0;
 };
 
 class TrayWindow {

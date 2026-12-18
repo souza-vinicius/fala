@@ -120,6 +120,14 @@ O dono fechou o corpo. O requisito está no PRD. Uma decisão em aberto não par
 - Quando faltam o modelo e as permissões, a primeira tela mostra as permissões. O download pode ser pedido ao lado.
 - O modelo carrega na abertura e fica enquanto o Fala! está aberto. O corpo está na porta `Speech`.
 - No teto da escuta a tomada termina e segue para Escrevendo. Fala maior que o teto não é juntada.
+- Padrão reversível: com a tecla da tomada apertada, outra tecla encerra a tomada sem texto e sem aviso, e segue para o campo.
+
+## Costuras abertas
+
+Cada uma está em `docs/arquitetura.md`, com o lugar no código. Não são etapa. O corpo espera o dono.
+
+- Se a espera de 300 ms do empréstimo basta nos apps do dia a dia. O campo já não recebe a cópia anterior quando lê na hora ou até 120 ms depois.
+- O que o Fala! mostra quando o Secure Input do macOS esconde as teclas do tap.
 
 ## Fora deste plano
 
