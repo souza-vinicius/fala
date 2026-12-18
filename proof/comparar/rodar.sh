@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Mede cada modelo num servidor local, um de cada vez, com o modelo já carregado.
+# Uso: proof/comparar/rodar.sh [e4b] [voxtral] [whisper]. Sem argumento, roda os três.
+# Antes: proof/comparar/baixar.sh e, para o E4B, o modelo baixado pelo Fala!.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+proof=$(cd "$here/.." && pwd)
+llama="$proof/runtime/llama-b12024/llama-server"
+whisper="$proof/runtime/whisper.cpp-v1.9.6/build/bin/whisper-server"
+fala="$HOME/Library/Application Support/Fala/modelo"
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+
+medir() {
+  local label=$1 kind=$2 port=$3
+  shift 3
+  /usr/bin/time -l "$@" > "$logs/$label.server.log" 2> "$logs/$label.time.log" &
+  local pid=$!
+  # O llama-server responde 503 em /health enquanto carrega. O whisper-server só abre a porta depois de carregar.
+  local check=(curl -sf -o /dev/null "http://127.0.0.1:$port/health")
+  [[ $kind == whisper ]] && check=(curl -s -o /dev/null "http://127.0.0.1:$port/")
+  for _ in $(seq 1 240); do
+    "${check[@]}" && break
+    sleep 0.5
+  done
+  python3 -I "$here/medir.py" "$kind" "$port" "$label" || { pkill -INT -P "$pid"; kill -INT "$pid"; exit 1; }
+  pkill -INT -P "$pid" 2> /dev/null || true
+  kill -INT "$pid" 2> /dev/null || true
+  wait "$pid" 2> /dev/null || true
+  local rss
+  rss=$(awk '/maximum resident set size/ { print $1 }' "$logs/$label.time.log")
+  python3 -I - "$here/resultado/$label.json" "$rss" <<'PY'
+import json, sys
+path, rss = sys.argv[1], int(sys.argv[2])
+data = json.load(open(path))
+data["rss_max_bytes"] = rss
+open(path, "w").write(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+PY
+}
+
+alvos=("$@")
+[[ ${#alvos[@]} -eq 0 ]] && alvos=(e4b voxtral whisper)
+for alvo in "${alvos[@]}"; do
+  case $alvo in
+    e4b)
+      medir e4b gemma 8091 "$llama" -m "$fala/gemma-4-E4B-it-Q4_0.gguf" --mmproj "$fala/mmproj-gemma-4-E4B-it-BF16.gguf" \
+        --jinja --temp 0 -c 8192 -ngl 99 --reasoning off --host 127.0.0.1 --port 8091 ;;
+    voxtral)
+      LLAMA_MEDIA_MARKER="<__media__>" medir voxtral voxtral 8092 "$llama" \
+        -m "$proof/models/Voxtral-Mini-3B-2507-Q4_K_M.gguf" --mmproj "$proof/models/mmproj-Voxtral-Mini-3B-2507-Q8_0.gguf" \
+        --temp 0 -c 8192 -ngl 99 --host 127.0.0.1 --port 8092 ;;
+    whisper)
+      medir whisper whisper 8093 "$whisper" -m "$proof/models/ggml-large-v3-turbo-q8_0.bin" -l pt \
+        --host 127.0.0.1 --port 8093 ;;
+    *) echo "alvo desconhecido: $alvo" >&2; exit 1 ;;
+  esac
+done
+python3 -I "$here/resumo.py"
