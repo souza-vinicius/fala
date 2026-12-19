@@ -88,13 +88,14 @@ NotchPaint paint_notch(const Picture& picture) {
     switch (discarded->why) {
       case DiscardWhy::cancelled:
         paint.meta = "Esc";
-        paint.phrase = "Esc antes do fim. Nada entrou no campo ativo.";
+        paint.phrase = "Nada entrou no campo ativo.";
         paint.foot_left = "O áudio não fica.";
         paint.foot_right = "sem conta";
         break;
       case DiscardWhy::empty_audio:
         paint.meta = "áudio vazio";
-        paint.phrase = "O áudio veio vazio. Nada entrou no campo ativo.";
+        paint.phrase = "O áudio veio vazio.";
+        paint.sub = "Nada entrou no campo ativo.";
         paint.foot_left = "O áudio não fica.";
         paint.foot_right = "sem conta";
         break;
@@ -134,6 +135,23 @@ CardPaint paint_card(const Picture& picture) {
   card.fits_camera_line = std::holds_alternative<CardListening>(picture.card);
   card.accent = picture.accent;
   return card;
+}
+
+bool can_fold(const Picture& picture) {
+  const auto* idle = std::get_if<CardIdle>(&picture.card);
+  if (idle == nullptr) {
+    return true;
+  }
+  return !std::holds_alternative<NoticeNone>(idle->notice) || !picture.front.empty();
+}
+
+bool fold_holds(const Picture& before, const Picture& after) {
+  if (!can_fold(after)) {
+    return false;
+  }
+  const bool began = std::holds_alternative<CardListening>(after.card) &&
+                     !std::holds_alternative<CardListening>(before.card);
+  return !began;
 }
 
 }  // namespace fala

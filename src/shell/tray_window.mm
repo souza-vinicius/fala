@@ -5,10 +5,13 @@
 
 #include "fala/limits.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <string>
 #include <vector>
+
+namespace ui = fala_ui;
 
 namespace {
 
@@ -30,6 +33,7 @@ void prepare() {
   }
 }
 
+// Há quanto tempo o recorte nasceu, na forma da bandeja.
 NSString* ageText(fala::Duration remaining) {
   const auto prazo = std::chrono::duration_cast<fala::Duration>(std::chrono::hours(fala::kPrazoHours));
   auto age = prazo - remaining;
@@ -37,48 +41,34 @@ NSString* ageText(fala::Duration remaining) {
     age = fala::Duration::zero();
   }
   const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(age).count();
-  NSString* when = @"agora";
   if (minutes >= 60) {
-    const auto hours = (minutes + 30) / 60;
-    when = [NSString stringWithFormat:@"há %lld h", static_cast<long long>(hours)];
-  } else if (minutes >= 1) {
-    when = [NSString stringWithFormat:@"há %lld min", static_cast<long long>(minutes)];
+    return [NSString stringWithFormat:@"há %lld h", static_cast<long long>((minutes + 30) / 60)];
   }
-  return [NSString stringWithFormat:@"%@ · expira em %d h", when, fala::kPrazoHours];
+  if (minutes >= 1) {
+    return [NSString stringWithFormat:@"há %lld min", static_cast<long long>(minutes)];
+  }
+  return @"agora";
 }
 
-struct TrayMetrics {
-  CGFloat barY = 0;
-  CGFloat fineY = 0;
-  CGFloat height = 0;
-  BOOL empty = YES;
-};
-
-CGFloat toastExtra(fala::TrayNotice notice) {
-  if (notice == fala::TrayNotice::copied) {
-    return 34;
-  }
-  if (notice == fala::TrayNotice::erased) {
-    return 38;
-  }
-  return 0;
+// Quantas horas faltam, arredondado para cima: 22 h 57 min ainda é 23 h.
+long long hoursLeft(fala::Duration remaining) {
+  const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(remaining).count();
+  return std::max<long long>(1, (minutes + 59) / 60);
 }
 
-TrayMetrics metrics(NSUInteger rows, fala::TrayNotice notice) {
-  TrayMetrics out;
-  out.empty = rows == 0;
-  const CGFloat headBottom = 57 + 23.2 + 3 + 16.5;
-  CGFloat contentEnd = 0;
-  if (rows == 0) {
-    contentEnd = headBottom + 18 + 89;
-  } else {
-    contentEnd = headBottom + 9 + static_cast<CGFloat>(rows) * 54.5;
-  }
-  out.barY = contentEnd + 13 + toastExtra(notice);
-  out.fineY = out.barY + 40 + 10;
-  out.height = std::lround(out.fineY + 11 + 17 + 1);
-  return out;
+double fractionLeft(fala::Duration remaining) {
+  const auto prazo = std::chrono::duration_cast<fala::Duration>(std::chrono::hours(fala::kPrazoHours));
+  return std::clamp(static_cast<double>(remaining.count()) / static_cast<double>(prazo.count()), 0.0, 1.0);
 }
+
+// Com menos de 3 h, o trecho do prazo fica mais forte.
+constexpr long long kSoonHours = 3;
+
+constexpr CGFloat kHeadFull = 174;
+constexpr CGFloat kHeadEmpty = 128;
+constexpr CGFloat kRow = 68;
+constexpr CGFloat kFoot = 58;
+constexpr CGFloat kEmptyBlock = 267;
 
 struct RowHit {
   NSRect rect{};
@@ -93,8 +83,10 @@ struct RowHit {
   NSRect close_;
   NSRect shortcut_;
   NSRect undo_;
+  std::vector<RowHit> rows_;
   std::vector<RowHit> copies_;
   std::vector<RowHit> deletes_;
+  NSTrackingArea* tracking_;
 }
 
 - (BOOL)isFlipped {
@@ -105,147 +97,254 @@ struct RowHit {
   return NO;
 }
 
+- (void)viewDidChangeEffectiveAppearance {
+  [super viewDidChangeEffectiveAppearance];
+  [self setNeedsDisplay:YES];
+}
+
+- (void)updateTrackingAreas {
+  [super updateTrackingAreas];
+  if (tracking_ != nil) {
+    [self removeTrackingArea:tracking_];
+  }
+  tracking_ = [[NSTrackingArea alloc]
+      initWithRect:NSZeroRect
+           options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways |
+                   NSTrackingInVisibleRect
+             owner:self
+          userInfo:nil];
+  [self addTrackingArea:tracking_];
+}
+
 - (void)setTray:(const fala::TrayView&)tray {
   tray_ = tray;
   ready_ = YES;
   [self setNeedsDisplay:YES];
 }
 
+- (void)setHoverIdent:(uint64_t)hoverIdent {
+  if (_hoverIdent == hoverIdent) {
+    return;
+  }
+  _hoverIdent = hoverIdent;
+  [self setNeedsDisplay:YES];
+}
+
+- (BOOL)empty {
+  return !ready_ || tray_.rows.empty();
+}
+
+- (CGFloat)footTop {
+  if ([self empty]) {
+    return kHeadEmpty + kEmptyBlock;
+  }
+  return kHeadFull + static_cast<CGFloat>(tray_.rows.size()) * (kRow + 1);
+}
+
 - (NSSize)fittedSize {
-  const auto rows = ready_ ? tray_.rows.size() : 0;
-  const auto notice = ready_ ? tray_.notice : fala::TrayNotice::none;
-  return NSMakeSize(fala_ui::kTrayW, metrics(rows, notice).height);
+  return NSMakeSize(ui::kTrayW, [self footTop] + kFoot);
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
   (void)dirtyRect;
   prepare();
   wipe(self.bounds);
+  rows_.clear();
   copies_.clear();
   deletes_.clear();
   undo_ = NSZeroRect;
-  const auto notice = ready_ ? tray_.notice : fala::TrayNotice::none;
-  const TrayMetrics box = metrics(ready_ ? tray_.rows.size() : 0, notice);
-  close_ = FalaDrawChrome(self.bounds, @"BANDEJA");
-  NSFont* heading = FalaFont(20, 650, NO, NO);
-  FalaDrawText(@"Bandeja", 22, 57, heading, fala_ui::Heading(), 23.2, -0.36);
-  FalaDrawText(@"Recortes prontos para colar.", 22, 84.19, FalaFont(11, 400, NO, NO), fala_ui::TraySub(), 16.5, 0);
-  [self drawChips];
-  if (box.empty) {
-    [self drawEmpty];
+  const ui::Paper paper = ui::PaperFor(ui::IsDark(self));
+  NSBezierPath* shape = FalaRound(self.bounds, ui::kWindowRadius);
+  [NSGraphicsContext saveGraphicsState];
+  [shape addClip];
+  FalaFill(shape, paper.window);
+  FalaTrafficLights(18, 18);
+  close_ = NSMakeRect(14, 14, 20, 20);
+  [self drawHead:paper];
+  if ([self empty]) {
+    [self drawEmpty:paper];
   } else {
-    [self drawRows];
+    [self drawRows:paper];
   }
-  [self drawToast:box.barY];
-  [self drawShortcut:box.barY];
-  NSFont* fineFont = FalaFont(9.5, 400, NO, NO);
+  [self drawFoot:paper];
+  [NSGraphicsContext restoreGraphicsState];
+  FalaStroke(FalaRound(NSInsetRect(self.bounds, 0.5, 0.5), ui::kWindowRadius - 0.5), paper.outline, 1);
+}
+
+- (void)drawHead:(const ui::Paper&)paper {
+  NSFont* title = FalaSans(28, 700);
+  FalaText(@"Bandeja", 28, 52, 32, title, paper.ink, -0.56);
+  const std::size_t count = ready_ ? tray_.rows.size() : 0;
+  NSFont* countFont = FalaMono(13, 500);
+  NSString* total = [NSString stringWithFormat:@"%zu de %d", count, fala::kTetoClips];
+  const CGFloat countTop = FalaBaselineTop(title, 52, 32, countFont, 16);
+  FalaText(total, ui::kTrayW - 28 - FalaWidth(total, countFont, 0), countTop, 16, countFont, paper.count, 0);
+  FalaText(@"Recortes prontos para colar.", 28, 88, 20, FalaSans(14, 400), paper.ink2, 0);
+  if ([self empty]) {
+    return;
+  }
+  const CGFloat inner = ui::kTrayW - 56;
+  const CGFloat cell = (inner - 29 * 3) / 30.0;
+  for (int index = 0; index < fala::kTetoClips; ++index) {
+    const NSRect slot = NSMakeRect(28 + index * (cell + 3), 124, cell, 6);
+    FalaFill(FalaRound(FalaSnap(slot), 2), static_cast<std::size_t>(index) < count ? paper.ink : paper.slot);
+  }
   NSString* fine = [NSString stringWithFormat:@"Teto de %d recortes · prazo de %d h.", fala::kTetoClips, fala::kPrazoHours];
-  const CGFloat fineW = FalaMeasure(fine, fineFont, 0).width;
-  FalaDrawText(fine, NSMidX(self.bounds) - fineW / 2, box.fineY, fineFont, fala_ui::FineInk(), 11, 0);
+  FalaText(fine, 28, 138, 16, FalaMono(11.5, 400), paper.ink3, 0);
 }
 
-- (void)drawChips {
-  NSFont* font = FalaFont(9.5, 400, NO, YES);
-  const auto count = ready_ ? tray_.rows.size() : 0;
-  NSString* texts[] = {
-      [NSString stringWithFormat:@"%zu de %d", count, fala::kTetoClips],
-      [NSString stringWithFormat:@"%d h", fala::kPrazoHours],
-  };
-  CGFloat right = NSWidth(self.bounds) - 22;
-  for (int index = 1; index >= 0; --index) {
-    const CGFloat width = std::ceil(FalaMeasure(texts[index], font, 0).width + 16);
-    right -= width;
-    const NSRect chip = NSMakeRect(right, 59, width, 21);
-    FalaFill(FalaRound(chip, 5), fala_ui::ChipFill());
-    FalaDrawCentered(texts[index], chip, font, fala_ui::ChipInk(), 0);
-    right -= 5;
-  }
-}
-
-- (void)drawEmpty {
-  const CGFloat y = 57 + 23.2 + 3 + 16.5 + 18;
-  FalaFillRect(NSMakeRect(22, y, NSWidth(self.bounds) - 44, 1), fala_ui::PaperLine());
-  NSFont* title = FalaFont(12.5, 600, NO, NO);
-  NSString* heading = @"Bandeja vazia.";
-  const CGFloat titleW = FalaMeasure(heading, title, 0).width;
-  FalaDrawText(heading, NSMidX(self.bounds) - titleW / 2, y + 1 + 30, title, fala_ui::EmptyTitle(), 15, 0);
-  NSFont* sub = FalaFont(10.5, 400, NO, NO);
-  NSString* line = [NSString stringWithFormat:@"As tomadas ficam guardadas por %d h.", fala::kPrazoHours];
-  const CGFloat subW = FalaMeasure(line, sub, 0).width;
-  FalaDrawText(line, NSMidX(self.bounds) - subW / 2, y + 1 + 30 + 15 + 5, sub, fala_ui::EmptySub(), 12, 0);
-}
-
-- (void)drawRows {
-  NSFont* textFont = FalaFont(12.5, 400, NO, NO);
-  NSFont* metaFont = FalaFont(9.5, 400, NO, YES);
-  const CGFloat listTop = 57 + 23.2 + 3 + 16.5 + 9;
+- (void)drawRows:(const ui::Paper&)paper {
+  NSFont* textFont = FalaSans(15, 400);
+  NSFont* whenFont = FalaMono(12, 400);
+  NSFont* soonFont = FalaMono(12, 500);
+  FalaFillRect(NSMakeRect(0, kHeadFull, ui::kTrayW, 1), paper.rule);
   for (std::size_t index = 0; index < tray_.rows.size(); ++index) {
-    const CGFloat y = listTop + static_cast<CGFloat>(index) * 54.5;
-    FalaFillRect(NSMakeRect(22, y, NSWidth(self.bounds) - 44, 1), fala_ui::PaperLine());
     const auto& row = tray_.rows[index];
-    // O passo 54,5 põe as linhas ímpares 1 px abaixo do texto do Chrome e a meta 1 px acima.
-    const CGFloat odd = index % 2 == 1 ? 0.5 : 0.0;
-    const CGFloat buttonY = y + (54.5 - 27) / 2;
-    const NSRect copy = NSMakeRect(NSWidth(self.bounds) - 22 - 55, buttonY, 27, 27);
-    const NSRect erase = NSMakeRect(NSMaxX(copy) + 1, buttonY, 27, 27);
-    // A frase e a meta param 12 px antes de copiar. O resto vira reticências, e o recorte guarda a frase inteira.
-    const CGFloat textWidth = NSMinX(copy) - 12 - 22;
-    FalaDrawText(FalaFit(utf(row.clip.text.value()), textFont, textWidth, 0), 22, y + 12.5 - odd, textFont,
-                 fala_ui::TrayText(), 17.5, 0);
-    FalaDrawText(FalaFit(ageText(row.remaining), metaFont, textWidth, 0), 22, y + 32.0 + odd, metaFont,
-                 fala_ui::TrayMeta(), 11, 0);
-    FalaCopyIcon(copy);
-    FalaTrashIcon(erase);
-    copies_.push_back(RowHit{copy, row.clip.id});
-    deletes_.push_back(RowHit{erase, row.clip.id});
+    const CGFloat top = kHeadFull + 1 + static_cast<CGFloat>(index) * (kRow + 1);
+    const BOOL hover = self.hoverIdent != 0 && row.clip.id == self.hoverIdent;
+    rows_.push_back(RowHit{NSMakeRect(0, top, ui::kTrayW, kRow), row.clip.id});
+    if (hover) {
+      FalaFillRect(NSMakeRect(0, top, ui::kTrayW, kRow), paper.hover);
+    }
+    const CGFloat rightW = hover ? 78 : 44;
+    const CGFloat room = ui::kTrayW - 20 - rightW - 16 - 28;
+    FalaText(FalaFit(utf(row.clip.text.value()), textFont, room, 0), 28, top + 14, 22, textFont, paper.ink, 0);
+    const long long left = hoursLeft(row.remaining);
+    NSString* age = ageText(row.remaining);
+    NSString* expires = [NSString stringWithFormat:@"expira em %lld h", left];
+    if (left < kSoonHours) {
+      NSString* lead = [age stringByAppendingString:@" ·"];
+      FalaText(lead, 28, top + 38, 16, whenFont, paper.ink3, 0);
+      const CGFloat x = 28 + FalaWidth([lead stringByAppendingString:@" "], whenFont, 0);
+      FalaText(expires, x, top + 38, 16, soonFont, paper.ink, 0);
+    } else {
+      FalaText([NSString stringWithFormat:@"%@ · %@", age, expires], 28, top + 38, 16, whenFont, paper.ink3, 0);
+    }
+    if (hover) {
+      const NSRect copy = NSMakeRect(422, top + 16, 36, 36);
+      const NSRect erase = NSMakeRect(464, top + 16, 36, 36);
+      for (NSValue* value in @[ [NSValue valueWithRect:copy], [NSValue valueWithRect:erase] ]) {
+        const NSRect button = value.rectValue;
+        FalaFill(FalaRound(button, 10), paper.control);
+        FalaStroke(FalaRound(NSInsetRect(button, 0.5, 0.5), 9.5), paper.border, 1);
+      }
+      FalaIconCopy(NSMakeRect(NSMinX(copy) + 10, NSMinY(copy) + 10, 16, 16), paper.ink, 1.5);
+      FalaIconTrash(NSMakeRect(NSMinX(erase) + 10, NSMinY(erase) + 10, 16, 16), paper.ink, 1.5);
+      copies_.push_back(RowHit{copy, row.clip.id});
+      deletes_.push_back(RowHit{erase, row.clip.id});
+    } else {
+      const NSRect track = NSMakeRect(456, top + 32, 44, 4);
+      FalaFill(FalaRound(track, 2), paper.track);
+      const CGFloat fill = 44 * fractionLeft(row.remaining);
+      if (fill > 0.5) {
+        FalaFill(FalaRound(FalaSnap(NSMakeRect(456, top + 32, fill, 4)), 2), paper.ink);
+      }
+    }
+    if (index + 1 < tray_.rows.size()) {
+      FalaFillRect(NSMakeRect(0, top + kRow, ui::kTrayW, 1), paper.ruleRow);
+    }
   }
 }
 
-- (void)drawToast:(CGFloat)barY {
-  if (tray_.notice == fala::TrayNotice::none) {
-    return;
-  }
-  const BOOL erased = tray_.notice == fala::TrayNotice::erased;
-  const CGFloat extra = erased ? 38 : 34;
-  const CGFloat textY = barY - extra + (erased ? 4 : 2);
-  const NSRect toast = NSMakeRect(22, textY - 7, NSWidth(self.bounds) - 44, erased ? 30 : 26);
-  FalaFill(FalaRound(toast, 7), fala_ui::Hex(0x26221B));
-  NSFont* font = FalaFont(10.5, 400, NO, NO);
-  NSString* text = erased ? @"Recorte apagado." : @"Recorte copiado.";
-  FalaDrawText(text, 32, textY, font, fala_ui::Hex(0xF2ECDF), 12, 0);
+- (void)drawEmpty:(const ui::Paper&)paper {
+  FalaFillRect(NSMakeRect(0, kHeadEmpty, ui::kTrayW, 1), paper.rule);
+  const CGFloat center = ui::kTrayW / 2;
+  FalaFill(FalaRound(NSMakeRect(center - 28, 177, 56, 56), 16), paper.tile);
+  FalaIconTray(NSMakeRect(center - 13, 192, 26, 26), paper.ink, 1.3);
+  NSFont* title = FalaSans(16, 600);
+  NSString* heading = @"Bandeja vazia.";
+  FalaText(heading, center - FalaWidth(heading, title, 0) / 2, 247, 22, title, paper.ink, 0);
+  NSFont* sub = FalaSans(13.5, 400);
+  NSString* line = [NSString stringWithFormat:@"As tomadas ficam guardadas por %d h.", fala::kPrazoHours];
+  FalaText(line, center - FalaWidth(line, sub, 0) / 2, 273, 20, sub, paper.ink2, 0);
+  NSFont* keyFont = FalaMono(12, 500);
+  NSFont* hint = FalaSans(12.5, 400);
+  NSString* key = FalaKeyShort(tray_.shortcut.value);
+  NSString* text = @"começa uma tomada";
+  const CGFloat keyW = FalaWidth(key, keyFont, 0) + 18;
+  const CGFloat rowW = keyW + 8 + FalaWidth(text, hint, 0);
+  const CGFloat x = center - rowW / 2;
+  [self drawKey:key at:NSMakeRect(x, 313, keyW, 26) radius:7 font:keyFont paper:paper];
+  FalaText(text, x + keyW + 8, 318, 16, hint, paper.ink2, 0);
+}
+
+- (void)drawKey:(NSString*)key at:(NSRect)rect radius:(CGFloat)radius font:(NSFont*)font paper:(const ui::Paper&)paper {
+  // A caixa vai ao ponto inteiro, como no Chrome. O texto segue a caixa sem arredondar.
+  const NSRect box = FalaSnap(rect);
+  FalaFill(FalaRound(NSOffsetRect(box, 0, 1), radius), paper.border);
+  FalaFill(FalaRound(box, radius), paper.control);
+  FalaStroke(FalaRound(NSInsetRect(box, 0.5, 0.5), radius - 0.5), paper.border, 1);
+  const CGFloat size = font.pointSize;
+  FalaText(key, NSMinX(rect) + (NSWidth(rect) - FalaWidth(key, font, 0)) / 2, NSMinY(rect) + (NSHeight(rect) - size) / 2,
+           size, font, paper.ink, 0);
+}
+
+- (void)drawFoot:(const ui::Paper&)paper {
+  const CGFloat top = [self footTop];
+  FalaFillRect(NSMakeRect(0, top, ui::kTrayW, kFoot), paper.foot);
+  FalaFillRect(NSMakeRect(0, top, ui::kTrayW, 1), paper.rule);
+  const CGFloat center = top + 1 + (kFoot - 1) / 2;
+  NSFont* label = FalaSans(13, 600);
+  FalaText(@"Atalho", 28, center - 8, 16, label, paper.ink, 0);
+  NSFont* keyFont = FalaMono(12.5, 500);
+  NSString* key = FalaKeyShort(tray_.shortcut.value);
+  const CGFloat keyW = FalaWidth(key, keyFont, 0) + 22;
+  const CGFloat keyX = 28 + FalaWidth(@"Atalho", label, 0) + 10;
+  shortcut_ = NSMakeRect(keyX, center - 15, keyW, 30);
+  [self drawKey:key at:shortcut_ radius:8 font:keyFont paper:paper];
+  const BOOL erased = ready_ && tray_.notice == fala::TrayNotice::erased;
   if (!erased) {
+    FalaText(@"toque e segura", NSMaxX(shortcut_) + 10, center - 8, 16, FalaMono(11.5, 400), paper.ink3, 0);
+  }
+  if (!ready_ || tray_.notice == fala::TrayNotice::none) {
     return;
   }
-  NSFont* action = FalaFont(10.5, 600, NO, NO);
-  FalaDrawText(@"Desfazer", 391.17, textY, action, fala_ui::EmberStrong(), 12, 0);
-  undo_ = NSMakeRect(385, textY - 4, 70, 20);
+  NSFont* text = FalaSans(12.5, 400);
+  const CGFloat right = ui::kTrayW - 20;
+  if (erased) {
+    NSString* message = @"Recorte apagado.";
+    NSFont* action = FalaSans(12, 600);
+    const CGFloat textW = FalaWidth(message, text, 0);
+    const CGFloat actionW = FalaWidth(@"Desfazer", action, 0) + 20;
+    const CGFloat width = 12 + textW + 10 + actionW + 4;
+    const NSRect pill = NSMakeRect(right - width, center - 15, width, 30);
+    FalaFill(FalaRound(FalaSnap(pill), 15), paper.notice);
+    FalaText(message, NSMinX(pill) + 12, center - 8, 16, text, paper.noticeInk, 0);
+    undo_ = NSMakeRect(NSMinX(pill) + 12 + textW + 10, center - 11, actionW, 22);
+    FalaFill(FalaRound(FalaSnap(undo_), 11), ui::Sinal());
+    FalaText(@"Desfazer", NSMinX(undo_) + 10, NSMinY(undo_) + 5, 12, action, ui::ButtonInk(), 0);
+    return;
+  }
+  NSString* message = @"Recorte copiado.";
+  const CGFloat width = 7 + 16 + 8 + FalaWidth(message, text, 0) + 12;
+  const NSRect pill = NSMakeRect(right - width, center - 15, width, 30);
+  FalaFill(FalaRound(FalaSnap(pill), 15), paper.notice);
+  const NSRect seal = NSMakeRect(NSMinX(pill) + 7, center - 8, 16, 16);
+  [ui::Sinal() setFill];
+  [[NSBezierPath bezierPathWithOvalInRect:FalaSnap(seal)] fill];
+  FalaIconCheck(NSMakeRect(NSMinX(seal) + 3.5, NSMinY(seal) + 3.5, 9, 9), ui::ButtonInk(), 1.9);
+  FalaText(message, NSMinX(pill) + 31, center - 8, 16, text, paper.noticeInk, 0);
 }
 
-- (void)drawShortcut:(CGFloat)barY {
-  const NSRect bar = NSMakeRect(22, barY, NSWidth(self.bounds) - 44, 40);
-  FalaFill(FalaRound(bar, 9), fala_ui::ShortcutBar());
-  FalaStroke(FalaRound(NSInsetRect(bar, 0.5, 0.5), 8.5), [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.06],
-             1);
-  NSFont* labelFont = FalaFont(11, 400, NO, NO);
-  FalaDrawText(@"Atalho", 34, barY + 13.49, labelFont, fala_ui::ChipInk(), 13, 0);
-  NSString* name = FalaKeyName(tray_.shortcut.value);
-  if ([name isEqualToString:@"Option direita"]) {
-    name = @"⌥ direita";
-  } else if ([name isEqualToString:@"Option esquerda"]) {
-    name = @"⌥ esquerda";
+- (void)mouseMoved:(NSEvent*)event {
+  const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+  uint64_t hover = 0;
+  for (const auto& hit : rows_) {
+    if (NSPointInRect(point, hit.rect)) {
+      hover = hit.ident;
+    }
   }
-  NSFont* keyFont = FalaFont(9.5, 400, NO, NO);
-  const CGFloat keyW = std::max(26.0, std::ceil(FalaMeasure(name, keyFont, 0).width + 12));
-  shortcut_ = NSMakeRect(77.3, barY + 9.49, keyW, 20);
-  FalaFill(FalaRound(shortcut_, 4), fala_ui::Keycap());
-  FalaStroke(FalaRound(NSInsetRect(shortcut_, 0.5, 0.5), 3.5),
-             [NSColor colorWithSRGBRed:0x34 / 255.0 green:0x2C / 255.0 blue:0x20 / 255.0 alpha:0.14], 1);
-  FalaDrawText(name, 83.3, barY + 14.49, keyFont, fala_ui::KeyInk(), 11, 0);
+  self.hoverIdent = hover;
+}
+
+- (void)mouseExited:(NSEvent*)event {
+  (void)event;
+  self.hoverIdent = 0;
 }
 
 - (void)mouseDown:(NSEvent*)event {
   const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
-  if (point.y <= 38 && point.x > 64) {
+  if (point.y <= 48 && !NSPointInRect(point, close_)) {
     [self.window performWindowDragWithEvent:event];
   }
 }

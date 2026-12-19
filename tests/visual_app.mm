@@ -16,6 +16,26 @@
 
 namespace {
 
+// Alturas da onda na referência, em pontos. O nível de cada barra é (altura - 4) / alcance.
+const int kOndaOuvindo[] = {7,  10, 9,  10, 13, 17, 11, 25, 22, 24, 17, 17, 22, 25, 24, 28, 16, 28, 28, 22,
+                            13, 20, 18, 16, 20, 31, 23, 24, 25, 20, 21, 17, 21, 22, 12, 11, 12, 11, 12, 8};
+const int kOndaFalta[] = {8,  12, 13, 13, 18, 18, 16, 19, 13, 14, 14, 21, 14, 26, 29, 18, 24, 24, 16, 31,
+                          34, 20, 31, 30, 32, 25, 16, 27, 17, 26, 13, 24, 13, 12, 20, 9,  12, 12, 8,  8};
+const int kOndaHud[] = {8,  9,  10, 14, 10, 11, 15, 12, 13, 14, 11, 23, 19, 14, 14, 20, 27,
+                        16, 24, 19, 12, 26, 17, 22, 18, 17, 10, 20, 17, 17, 14, 10, 7,  7};
+
+template <std::size_t N>
+NSArray<NSNumber*>* levelsFrom(const int (&heights)[N], double reach) {
+  NSMutableArray<NSNumber*>* levels = [NSMutableArray arrayWithCapacity:N];
+  for (std::size_t index = 0; index < N; ++index) {
+    [levels addObject:@((heights[index] - 4) / reach)];
+  }
+  return levels;
+}
+
+constexpr std::uint64_t kModeloBytes = 5600000000ULL;
+const std::string kEscuro = " escuro";
+
 fala::Clip clip(std::uint64_t ident, const char* text) {
   auto plain = fala::accept_plain(text);
   if (!plain) {
@@ -36,7 +56,7 @@ fala::Picture cardPicture(const std::string& nome) {
     return picture;
   }
   if (nome == "ouvindo") {
-    picture.card = fala::CardListening{fala::RemainingHidden{}, 0};
+    picture.card = fala::CardListening{fala::RemainingHidden{}, 7.0 / 30.0};
     return picture;
   }
   if (nome == "ouvindo com o tempo que falta") {
@@ -54,7 +74,7 @@ fala::Picture cardPicture(const std::string& nome) {
     return picture;
   }
   if (nome == "guardada") {
-    auto taken = clip(2, "Pode deixar o relatório para amanhã de manhã.");
+    auto taken = clip(2, "O relatório fica para amanhã.");
     picture.card = fala::CardIdle{fala::NoticeHeld{taken.id}};
     picture.front.push_back(taken);
     return picture;
@@ -74,10 +94,14 @@ fala::Picture cardPicture(const std::string& nome) {
   if (nome == "recortes no cartão") {
     picture.card = fala::CardIdle{fala::NoticeNone{}};
     picture.front.push_back(clip(1, "Chego em dez minutos."));
-    picture.front.push_back(clip(2, "Pode deixar o relatório para amanhã de manhã."));
+    picture.front.push_back(clip(2, "O relatório fica para amanhã."));
     picture.front.push_back(clip(3, "Padaria perto do escritório"));
     picture.tray_count = 4;
     picture.listen.insert(fala::Key{kVK_RightOption});
+    return picture;
+  }
+  if (nome == "download antes do clique") {
+    picture.gate = fala::GateBlocked{{fala::Blocker::model}};
     return picture;
   }
   if (nome == "download em curso") {
@@ -121,15 +145,18 @@ fala::TrayView trayFor(const std::string& nome) {
   }
   const auto prazo = std::chrono::duration_cast<fala::Duration>(std::chrono::hours(24));
   tray.rows.push_back({clip(1, "Chego em dez minutos."), prazo});
-  tray.rows.push_back({clip(2, "Pode deixar o relatório para amanhã de manhã."), prazo - std::chrono::minutes(2)});
+  if (nome != "bandeja aviso apagado") {
+    tray.rows.push_back({clip(2, "O relatório fica para amanhã."), prazo - std::chrono::minutes(2)});
+  }
   tray.rows.push_back({clip(3, "Padaria perto do escritório"), prazo - std::chrono::minutes(63)});
   tray.rows.push_back(
       {clip(4, "Oi, segue o texto que comentei na reunião."), prazo - std::chrono::minutes(300)});
+  tray.rows.push_back({clip(5, "A reunião passou para quinta às 15h."), prazo - std::chrono::hours(22)});
   return tray;
 }
 
 bool gateState(const std::string& nome) {
-  return nome == "download em curso" || nome == "download falhou" || nome == "download pronto" || nome == "permissões" ||
+  return nome == "download antes do clique" || nome == "download em curso" || nome == "download falhou" || nome == "download pronto" || nome == "permissões" ||
          nome == "permissões com 1 de 2";
 }
 
@@ -216,7 +243,8 @@ int main() {
       NSData* json = [FalaTextLogJSON() dataUsingEncoding:NSUTF8StringEncoding];
       FalaTextLogEnd();
       NSDictionary* log = json == nil ? nil : [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
-      const CGFloat limit = size.width - 22 - 55 - 12;
+      // A frase para 16 pt antes do prazo, que tem 44 pt e fica a 20 pt da borda.
+      const CGFloat limit = size.width - 20 - 44 - 16;
       NSString* prefix = [[NSString stringWithUTF8String:longa.c_str()] substringToIndex:20];
       BOOL achou = NO;
       for (NSDictionary* item in log[@"textos"]) {
@@ -244,7 +272,11 @@ int main() {
     for (int index = 0; index < kEstadoCount; ++index) {
       nomes.emplace_back(kEstados[index]);
     }
-    for (const std::string& nome : nomes) {
+    for (const std::string& estado : nomes) {
+      // As variantes escuras desenham a mesma vista com a aparência escura do macOS.
+      const bool escuro = estado.size() > kEscuro.size() &&
+                          estado.compare(estado.size() - kEscuro.size(), kEscuro.size(), kEscuro) == 0;
+      const std::string nome = escuro ? estado.substr(0, estado.size() - kEscuro.size()) : estado;
       NSView* view = nil;
       NSSize size = NSZeroSize;
       if (nome == "bandeja vazia") {
@@ -255,15 +287,21 @@ int main() {
       } else if (trayState(nome)) {
         FalaTrayView* tray = [[FalaTrayView alloc] initWithFrame:NSZeroRect];
         [tray setTray:trayFor(nome)];
+        if (nome == "bandeja aviso copiado") {
+          tray.hoverIdent = 2;
+        }
         size = [tray fittedSize];
         view = tray;
       } else if (gateState(nome)) {
         FalaGateView* gate = [[FalaGateView alloc] initWithFrame:NSZeroRect];
+        gate.totalBytes = kModeloBytes;
         [gate setPicture:cardPicture(nome)];
         size = [gate fittedSize];
         view = gate;
       } else if (hudState(nome)) {
         FalaHudView* hud = [[FalaHudView alloc] initWithFrame:NSZeroRect];
+        hud.animates = NO;
+        hud.levels = levelsFrom(kOndaHud, 24);
         [hud setPicture:cardPicture(cardDoHud(nome))];
         size = [hud fittedSize];
         view = hud;
@@ -286,30 +324,46 @@ int main() {
       } else {
         FalaCardView* card = [[FalaCardView alloc] initWithFrame:NSZeroRect];
         card.animates = NO;
-        card.showsLens = nome == "ocioso";
+        card.showsLens = YES;
+        if (nome == "ouvindo") {
+          card.levels = levelsFrom(kOndaOuvindo, 30);
+        } else if (nome == "ouvindo com o tempo que falta") {
+          card.levels = levelsFrom(kOndaFalta, 30);
+        }
         if (nome == "recortes no cartão com Colado") {
           card.pastedIdent = 1;
         }
-        [card setPicture:cardPicture(nome)];
+        // Recolhido pela seta de subir: o cartão de Guardada, ou a tomada em Ouvindo, à espera no ocioso.
+        std::string base = nome;
+        if (nome == "ocioso recolhido") {
+          base = "guardada";
+          card.folded = YES;
+        } else if (nome == "ocioso recolhido ouvindo") {
+          base = "ouvindo";
+          card.folded = YES;
+        }
+        [card setPicture:cardPicture(base)];
         size = [card fittedSize];
         view = card;
       }
+      // A aparência é sempre explícita: sem ela, a variante clara herda o modo do Mac que roda o teste.
+      view.appearance = [NSAppearance appearanceNamed:escuro ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
       if (size.width < 1 || size.height < 1) {
-        std::fprintf(stderr, "%s sem tamanho\n", nome.c_str());
+        std::fprintf(stderr, "%s sem tamanho\n", estado.c_str());
         return 1;
       }
-      NSString* file = [[NSString stringWithUTF8String:nome.c_str()] stringByAppendingPathExtension:@"png"];
+      NSString* file = [[NSString stringWithUTF8String:estado.c_str()] stringByAppendingPathExtension:@"png"];
       NSString* path = [dir stringByAppendingPathComponent:file];
       const BOOL gravou = saveView(view, size, path);
       NSString* json = FalaTextLogJSON();
       FalaTextLogEnd();
       if (!gravou) {
-        std::fprintf(stderr, "não gravei %s\n", nome.c_str());
+        std::fprintf(stderr, "não gravei %s\n", estado.c_str());
         return 1;
       }
       NSString* jsonPath = [[path stringByDeletingPathExtension] stringByAppendingPathExtension:@"json"];
       if (![json writeToFile:jsonPath atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
-        std::fprintf(stderr, "não gravei o inventário de %s\n", nome.c_str());
+        std::fprintf(stderr, "não gravei o inventário de %s\n", estado.c_str());
         return 1;
       }
     }

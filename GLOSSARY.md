@@ -40,9 +40,25 @@ _Avoid_: password, campo secreto
 A inserção de um texto no campo ativo, feita pelo Fala!.
 _Avoid_: paste, envio
 
+**Cola às cegas**:
+A cola com Cmd+V num aplicativo que não diz ao macOS qual é o campo ativo. O Fala! não confirma que o texto entrou.
+_Avoid_: paste cego, fallback
+
 **Notch**:
 A região no alto da tela onde o Fala! mostra a tomada e os recortes recentes. No Mac sem essa região, o mesmo lugar é a barra de menus.
 _Avoid_: Dynamic Island, ilha
+
+**HUD**:
+O aviso preto no canto, abaixo da barra de menus, que mostra a tomada no Mac sem notch.
+_Avoid_: popup, janela flutuante
+
+**Subir**:
+Recolher o cartão aberto ao ocioso, ou esconder o HUD, sem mexer na tomada.
+_Avoid_: minimizar, fechar
+
+**Descer**:
+Trazer de volta, como estava, o cartão que subiu.
+_Avoid_: expandir, abrir
 
 **Dock**:
 O Dock do macOS. O ícone do Fala! ali abre a janela da bandeja.

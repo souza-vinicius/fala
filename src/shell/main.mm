@@ -23,6 +23,7 @@
 extern "C" void fala_log_line(const char* line);
 
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 #include <exception>
 #include <filesystem>
@@ -70,6 +71,9 @@ class RunClock : public fala::Clock {
   NSTimer* timer = nil;
 };
 
+// Ocultar notch/HUD vale até a pessoa escolher Mostrar, também depois de reabrir o Fala!.
+NSString* const kHiddenKey = @"FalaOcultaNotch";
+
 NSScreen* notchScreen() {
   for (NSScreen* screen in NSScreen.screens) {
     if (screen.safeAreaInsets.top > 0) {
@@ -97,11 +101,6 @@ NotchSpan notchSpan(NSScreen* screen) {
     span.width = NSWidth(screen.frame) - NSWidth(left) - NSWidth(right);
   }
   return span;
-}
-
-bool idleCard(const fala::Picture& picture) {
-  const auto* idle = std::get_if<fala::CardIdle>(&picture.card);
-  return idle != nullptr && std::holds_alternative<fala::NoticeNone>(idle->notice) && picture.front.empty();
 }
 
 bool snippetCard(const fala::Picture& picture) {
@@ -157,6 +156,23 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 @end
 
 @implementation NotchPanel
+
+// O log diz cada clique que chega à janela do cartão, em pontos da tela, com a moldura da janela e da tela.
+// Um clique na seta que não aparece aqui não chegou ao Fala!.
+- (void)sendEvent:(NSEvent*)event {
+  if (event.type == NSEventTypeLeftMouseDown) {
+    const NSPoint at = NSEvent.mouseLocation;
+    const NSRect frame = self.frame;
+    const NSRect screen = self.screen != nil ? self.screen.frame : NSZeroRect;
+    char line[200];
+    snprintf(line, sizeof line,
+             "Fala! notch: janela recebeu clique na tela %.0f,%.0f; janela %.0f,%.0f %.0fx%.0f; tela %.0f,%.0f %.0fx%.0f",
+             at.x, at.y, NSMinX(frame), NSMinY(frame), NSWidth(frame), NSHeight(frame), NSMinX(screen), NSMinY(screen),
+             NSWidth(screen), NSHeight(screen));
+    fala_log_line(line);
+  }
+  [super sendEvent:event];
+}
 
 - (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen*)screen {
   (void)screen;
@@ -223,8 +239,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 
 - (void)drawRect:(NSRect)dirtyRect {
   (void)dirtyRect;
-  NSColor* ink = [NSColor colorWithSRGBRed:237.0 / 255.0 green:106.0 / 255.0 blue:67.0 / 255.0 alpha:self.cover];
-  FalaFill(FalaRound(self.bounds, 2), ink);
+  FalaFill(FalaRound(self.bounds, 2), fala_ui::SinalFlash(self.cover));
 }
 
 @end
@@ -269,7 +284,12 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   BOOL permissionsSeen;
   std::string permissionsListed;
   NSTimer* pastedTimer;
+  NSTimer* levelTimer;
   NSTimer* trayTimer;
+  // Subir recolhe o cartão ou o HUD até a próxima tomada. Ocultar esconde os dois até Mostrar.
+  BOOL folded;
+  BOOL hidden;
+  NSTimer* copiedTimer;
 }
 
 - (fala::Top&)top {
@@ -281,6 +301,8 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 }
 
 - (void)showPicture:(const fala::Picture&)picture {
+  folded = folded && fala::fold_holds(shown, picture);
+  face.folded = folded;
   shown = picture;
   listen = picture.listen;
   // Só o estado do cartão vai para o log, nunca o texto. Serve para conferir a tomada de fora do app.
@@ -298,13 +320,12 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   pastedTimer = nil;
   face.pastedIdent = 0;
   const NotchSpan span = notchSpan(notchScreen());
-  face.contentShift = span.height > fala_ui::kIdleH ? span.height - fala_ui::kIdleH : 0;
+  face.contentShift = span.height > fala_ui::kNotchH ? span.height - fala_ui::kNotchH : 0;
+  // Ocioso, o cartão passa 18 pt de cada lado do notch físico: o ponto do sinal fica fora da câmera.
+  face.idleBodyWidth = span.width >= 40 ? span.width + 36 : fala_ui::kIdleBodyW;
   [face setPicture:picture];
-  NSSize size = [face fittedSize];
-  if (idleCard(picture) && span.width >= 40 && span.height > 0) {
-    size = NSMakeSize(span.width, span.height);
-  }
-  [self layoutShell:size];
+  [self syncLevels];
+  [self layoutShell:[face fittedSize]];
   if (menus != nil) {
     [menus applyPicture:picture target:self];
   }
@@ -331,6 +352,42 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     [self fillBandeja];
   }
   [self flashDelivered:picture];
+}
+
+// A onda de Ouvindo lê os níveis do microfone 30 vezes por segundo. Com Reduzir movimento, 4 vezes.
+- (void)syncLevels {
+  const BOOL listening = std::holds_alternative<fala::CardListening>(shown.card);
+  if (!listening) {
+    [levelTimer invalidate];
+    levelTimer = nil;
+    face.levels = nil;
+    hud.levels = nil;
+    return;
+  }
+  if (levelTimer != nil) {
+    return;
+  }
+  const NSTimeInterval step = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 0.25 : 1.0 / 30.0;
+  __weak FalaApp* weak = self;
+  levelTimer = [NSTimer scheduledTimerWithTimeInterval:step
+                                               repeats:YES
+                                                 block:^(NSTimer*) {
+                                                   [weak pullLevels];
+                                                 }];
+  [self pullLevels];
+}
+
+- (void)pullLevels {
+  if (machine == nullptr) {
+    return;
+  }
+  const auto levels = machine->mic.levels(fala_ui::kCardBars);
+  NSMutableArray<NSNumber*>* list = [NSMutableArray arrayWithCapacity:levels.size()];
+  for (const float level : levels) {
+    [list addObject:@(level)];
+  }
+  face.levels = list;
+  hud.levels = list;
 }
 
 - (void)flashDelivered:(const fala::Picture&)picture {
@@ -391,6 +448,9 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 }
 
 - (BOOL)hudWanted {
+  if (folded || hidden) {
+    return NO;
+  }
   if (std::holds_alternative<fala::CardListening>(shown.card) || std::holds_alternative<fala::CardWriting>(shown.card)) {
     return YES;
   }
@@ -433,28 +493,39 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 
 - (void)layoutShell:(NSSize)cardSize {
   const BOOL notch = notchScreen() != nil;
+  // No Mac do dono, nenhum clique na faixa da barra de menus chegou ao cartão no nível NSStatusWindowLevel
+  // nem em NSMainMenuWindowLevel + 3. O cartão pequeno, que mora inteiro nessa faixa, sobe ao nível do
+  // protetor de tela para tentar receber o clique. O cartão aberto volta ao nível dos itens da barra.
+  const BOOL small = std::abs(cardSize.width - fala_ui::kCardW) >= 0.5;
+  card.level = small ? NSScreenSaverWindowLevel : NSStatusWindowLevel;
   menuBar = !notch;
-  if (status != nil) {
-    status.visible = !notch;
+  // O item da barra fica com ou sem notch. Ele mostra a tomada mesmo com o notch ou o HUD oculto.
+  [menuFace setPicture:shown];
+  const BOOL taking = std::holds_alternative<fala::CardListening>(shown.card) ||
+                      std::holds_alternative<fala::CardWriting>(shown.card);
+  mark.look = taking ? FalaMarkTake : (menuOpen ? FalaMarkOpen : FalaMarkIdle);
+  if (menuOpen) {
+    [self placeMenu];
+    [menuPanel orderFrontRegardless];
+  } else {
+    [menuPanel orderOut:nil];
   }
   if (notch) {
-    menuOpen = NO;
-    [menuPanel orderOut:nil];
     [hudPanel orderOut:nil];
+    if (hidden) {
+      [card orderOut:nil];
+      return;
+    }
     [self placeCard:cardSize];
     [card orderFrontRegardless];
     return;
   }
   [card orderOut:nil];
-  [menuFace setPicture:shown];
   [hud setPicture:shown];
   if (menuOpen) {
-    [self placeMenu];
-    [menuPanel orderFrontRegardless];
     [hudPanel orderOut:nil];
     return;
   }
-  [menuPanel orderOut:nil];
   if ([self hudWanted]) {
     [self placeHud];
     [hudPanel orderFrontRegardless];
@@ -465,24 +536,126 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
 
 - (void)toggleMenu:(id)sender {
   (void)sender;
-  if (notchScreen() != nil) {
-    return;
-  }
   NSEvent* event = NSApp.currentEvent;
   const BOOL secondary = event.type == NSEventTypeRightMouseUp || event.type == NSEventTypeRightMouseDown ||
                          (event.modifierFlags & NSEventModifierFlagControl) != 0;
   if (secondary) {
     [self closeMenu];
-    NSMenu* context = [[NSMenu alloc] init];
-    NSMenuItem* quit = [[NSMenuItem alloc] initWithTitle:@"Encerrar Fala!" action:@selector(terminate:) keyEquivalent:@""];
-    quit.target = NSApp;
-    [context addItem:quit];
+    NSMenu* context = [self systemMenu];
     NSView* button = status.button;
     [context popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(button.bounds) + 5) inView:button];
     return;
   }
   menuOpen = !menuOpen;
   [self layoutShell:[face fittedSize]];
+}
+
+// O menu do sistema do item: Ocultar notch/HUD, Ocultar bandeja, Escolher modelo e Encerrar Fala!.
+- (NSMenu*)systemMenu {
+  NSMenu* context = [[NSMenu alloc] init];
+  context.autoenablesItems = NO;
+  // Com o notch recolhido, o menu também desce o cartão. A seta de descer mora na faixa da barra de menus,
+  // e lá o clique pode não chegar ao Fala!.
+  if (folded) {
+    NSMenuItem* down = [[NSMenuItem alloc] initWithTitle:@"Descer o notch"
+                                                  action:@selector(unfoldFromMenu:)
+                                           keyEquivalent:@""];
+    down.target = self;
+    [context addItem:down];
+    [context addItem:NSMenuItem.separatorItem];
+  }
+  NSMenuItem* surface = [[NSMenuItem alloc] initWithTitle:hidden ? @"Mostrar notch/HUD" : @"Ocultar notch/HUD"
+                                                   action:@selector(toggleHidden:)
+                                            keyEquivalent:@""];
+  surface.target = self;
+  [context addItem:surface];
+  const BOOL trayOpen = bandeja != nil && bandeja.visible;
+  NSMenuItem* trayItem = [[NSMenuItem alloc] initWithTitle:trayOpen ? @"Ocultar bandeja" : @"Mostrar bandeja"
+                                                    action:@selector(toggleBandeja:)
+                                             keyEquivalent:@""];
+  trayItem.target = self;
+  [context addItem:trayItem];
+  // Só o desenho por ora: o E4B marcado, os outros esmaecidos até a decisão do dono.
+  NSMenu* models = [[NSMenu alloc] initWithTitle:@"Escolher modelo"];
+  models.autoenablesItems = NO;
+  NSArray<NSString*>* names = @[ @"Gemma 4 E4B", @"Gemma 4 E2B", @"Whisper large-v3-turbo", @"Voxtral Mini 3B" ];
+  for (NSString* name in names) {
+    NSMenuItem* model = [[NSMenuItem alloc] initWithTitle:name action:nil keyEquivalent:@""];
+    const BOOL current = [name isEqualToString:names.firstObject];
+    model.state = current ? NSControlStateValueOn : NSControlStateValueOff;
+    model.enabled = current;
+    [models addItem:model];
+  }
+  NSMenuItem* modelItem = [[NSMenuItem alloc] initWithTitle:@"Escolher modelo" action:nil keyEquivalent:@""];
+  modelItem.submenu = models;
+  [context addItem:modelItem];
+  [context addItem:NSMenuItem.separatorItem];
+  NSMenuItem* quit = [[NSMenuItem alloc] initWithTitle:@"Encerrar Fala!" action:@selector(terminate:) keyEquivalent:@""];
+  quit.target = NSApp;
+  [context addItem:quit];
+  return context;
+}
+
+- (void)unfoldFromMenu:(id)sender {
+  (void)sender;
+  [self unfold];
+}
+
+- (void)toggleHidden:(id)sender {
+  (void)sender;
+  hidden = !hidden;
+  [NSUserDefaults.standardUserDefaults setBool:hidden forKey:kHiddenKey];
+  [self layoutShell:[face fittedSize]];
+}
+
+- (void)toggleBandeja:(id)sender {
+  (void)sender;
+  if (bandeja != nil && bandeja.visible) {
+    [self closeBandeja];
+  } else {
+    [self showBandeja];
+  }
+}
+
+- (void)fold {
+  fala_log_line("Fala! notch: subir");
+  if (!fala::can_fold(shown)) {
+    return;
+  }
+  folded = YES;
+  face.folded = YES;
+  [self layoutShell:[face fittedSize]];
+}
+
+- (void)unfold {
+  fala_log_line("Fala! notch: descer");
+  folded = NO;
+  face.folded = NO;
+  [self layoutShell:[face fittedSize]];
+}
+
+// Guardada copia o recorte pelo mesmo caminho do botão de copiar da bandeja. O botão fica Copiado por 2,2 s.
+- (void)copyFromNotice:(uint64_t)ident {
+  fala_log_line("Fala! notch: copia");
+  [self copyClip:ident];
+  face.copiedIdent = ident;
+  hud.copiedIdent = ident;
+  [face setNeedsDisplay:YES];
+  [hud setNeedsDisplay:YES];
+  [copiedTimer invalidate];
+  __weak FalaApp* weak = self;
+  copiedTimer = [NSTimer scheduledTimerWithTimeInterval:fala_ui::kPastedSeconds
+                                                repeats:NO
+                                                  block:^(NSTimer*) {
+                                                    FalaApp* strong = weak;
+                                                    if (strong == nil) {
+                                                      return;
+                                                    }
+                                                    strong->face.copiedIdent = 0;
+                                                    strong->hud.copiedIdent = 0;
+                                                    [strong->face setNeedsDisplay:YES];
+                                                    [strong->hud setNeedsDisplay:YES];
+                                                  }];
 }
 
 - (void)closeMenu {
@@ -613,7 +786,11 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
   const NSRect full = screen.frame;
   const NSRect frame = NSMakeRect(NSMidX(full) - size.width / 2, NSMaxY(full) - size.height, size.width, size.height);
-  host.layer.shadowPath = shadowPath(NSMakeRect(0, 0, size.width, size.height), fala_ui::kCardRadius).CGPath;
+  // A sombra segue o corpo do cartão, sem os ombros que o fundem ao notch.
+  const BOOL wide = std::abs(size.width - fala_ui::kCardW) < 0.5;
+  const CGFloat shoulder = wide ? fala_ui::kShoulder : fala_ui::kIdleShoulder;
+  const NSRect body = NSMakeRect(shoulder, 0, size.width - 2 * shoulder, size.height);
+  host.layer.shadowPath = shadowPath(body, wide ? fala_ui::kCardRadius : fala_ui::kIdleRadius).CGPath;
   if (!cardPlaced) {
     [card setFrame:frame display:YES];
     cardPlaced = YES;
@@ -943,7 +1120,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   host.layer.shadowColor = CGColorGetConstantColor(kCGColorBlack);
   host.layer.shadowOpacity = static_cast<float>(fala_ui::kShadowAlpha);
   host.layer.shadowOffset = CGSizeMake(0, -fala_ui::kShadowY);
-  host.layer.shadowRadius = 12;
+  host.layer.shadowRadius = fala_ui::kShadowBlur / 2;
   card.becomesKeyOnlyIfNeeded = YES;
   card.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary |
                             NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
@@ -956,6 +1133,16 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   face.onCola = ^(uint64_t ident) {
     [weak colaClip:ident];
   };
+  face.onFold = ^{
+    [weak fold];
+  };
+  face.onCopy = ^(uint64_t ident) {
+    [weak copyFromNotice:ident];
+  };
+  face.onUnfold = ^{
+    [weak unfold];
+  };
+  hidden = [NSUserDefaults.standardUserDefaults boolForKey:kHiddenKey];
   [host addSubview:face];
   card.contentView = host;
   [self placeCard:NSMakeSize(172, 28)];
@@ -985,10 +1172,10 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   gate.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   gatePanel.contentView = gate;
 
-  status = [NSStatusBar.systemStatusBar statusItemWithLength:58];
+  status = [NSStatusBar.systemStatusBar statusItemWithLength:34];
   status.button.title = @"";
-  status.visible = notchScreen() == nil;
-  mark = [[FalaStatusMarkView alloc] initWithFrame:NSMakeRect(0, 0, 58, 22)];
+  status.visible = YES;
+  mark = [[FalaStatusMarkView alloc] initWithFrame:NSMakeRect(0, 0, 34, 22)];
   [status.button addSubview:mark];
   status.button.target = self;
   status.button.action = @selector(toggleMenu:);
@@ -1000,6 +1187,12 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   };
   hud.onCola = ^(uint64_t ident) {
     [weak colaClip:ident];
+  };
+  hud.onFold = ^{
+    [weak fold];
+  };
+  hud.onCopy = ^(uint64_t ident) {
+    [weak copyFromNotice:ident];
   };
   hudPanel = [[FalaPaperPanel alloc] initWithContentRect:hud.frame
                                                styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
@@ -1090,6 +1283,10 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     [self recoverCard];
   };
   machine = std::make_unique<fala::Machine>(models, fala::tray_directory(home), std::string(NSPasteboardNameGeneral.UTF8String));
+  {
+    const auto spec = fala::named_model(models);
+    gate.totalBytes = spec.weights_bytes + spec.projector_bytes;
+  }
   auto deps = machine->deps();
   deps.clock = clock.get();
   surfaces = fala::open(deps, [self](const fala::Picture& picture) { [self showPicture:picture]; });

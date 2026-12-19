@@ -13,7 +13,15 @@
 - (NSSize)fittedSize;
 @end
 
+// O item da barra: ocioso, com o painel aberto, ou preto com as barras no sinal durante a tomada.
+typedef NS_ENUM(NSInteger, FalaMarkLook) {
+  FalaMarkIdle = 0,
+  FalaMarkOpen = 1,
+  FalaMarkTake = 2,
+};
+
 @interface FalaStatusMarkView : NSView
+@property (nonatomic) FalaMarkLook look;
 - (NSSize)fittedSize;
 @end
 

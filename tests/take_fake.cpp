@@ -485,7 +485,35 @@ void check_discarded() {
   CHECK(tray.rows.empty());
   check_audio_absent(harness, tray);
   CHECK(std::string(fala::paint_notch(done).line) == "Descartada");
-  CHECK(fala::paint_notch(done).phrase == "Esc antes do fim. Nada entrou no campo ativo.");
+  CHECK(fala::paint_notch(done).phrase == "Nada entrou no campo ativo.");
+}
+
+// Subir recolhe o cartão sem mexer na tomada. Ele fica recolhido até uma tomada nova
+// começar ou até não sobrar cartão para trazer de volta.
+void check_fold() {
+  fala::Picture vazio;
+  fala::Picture ouvindo;
+  ouvindo.card = fala::CardListening{};
+  fala::Picture escrevendo;
+  escrevendo.card = fala::CardWriting{};
+  fala::Picture entregue;
+  entregue.card = fala::CardIdle{fala::NoticeDelivered{1}};
+  fala::Picture guardada;
+  guardada.card = fala::CardIdle{fala::NoticeHeld{1}};
+  CHECK(!fala::can_fold(vazio));
+  CHECK(fala::can_fold(ouvindo));
+  CHECK(fala::can_fold(escrevendo));
+  CHECK(fala::can_fold(entregue));
+  // A mesma tomada segue recolhida de Ouvindo a Entregue.
+  CHECK(fala::fold_holds(ouvindo, ouvindo));
+  CHECK(fala::fold_holds(ouvindo, escrevendo));
+  CHECK(fala::fold_holds(escrevendo, entregue));
+  CHECK(fala::fold_holds(entregue, guardada));
+  // Uma tomada nova desce sozinha.
+  CHECK(!fala::fold_holds(entregue, ouvindo));
+  CHECK(!fala::fold_holds(vazio, ouvindo));
+  // Sem cartão para trazer de volta, nada fica recolhido.
+  CHECK(!fala::fold_holds(entregue, vazio));
 }
 
 void check_chord() {
@@ -785,7 +813,8 @@ void check_closed_paths(const fala::Limits& limits) {
     CHECK(harness.speech.calls == 0);
     CHECK(fala::window_view(harness.window(), kT0).rows.empty());
     CHECK(std::string(fala::paint_notch(done).line) == "Descartada");
-    CHECK(fala::paint_notch(done).phrase == "O áudio veio vazio. Nada entrou no campo ativo.");
+    CHECK(fala::paint_notch(done).phrase == "O áudio veio vazio.");
+    CHECK(fala::paint_notch(done).sub == "Nada entrou no campo ativo.");
     CHECK(harness.mic.stops == 1);
   }
   {
@@ -1215,6 +1244,7 @@ int main() {
     check_held();
     check_discarded();
     check_chord();
+    check_fold();
     check_closed_paths(fala::Limits{});
     const auto dir = std::filesystem::temp_directory_path() / "fala-dominio-bandeja";
     std::filesystem::remove_all(dir);

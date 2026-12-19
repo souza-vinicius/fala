@@ -43,4 +43,11 @@ struct CardPaint {
 NotchPaint paint_notch(const Picture& picture);
 CardPaint paint_card(const Picture& picture);
 
+// Subir recolhe o cartão aberto ao ocioso, no notch e no HUD, sem mexer na tomada.
+// Há o que recolher quando o cartão não é o ocioso vazio: sem aviso e sem recortes.
+bool can_fold(const Picture& picture);
+// O cartão recolhido continua recolhido na imagem seguinte? Não quando uma tomada nova começa,
+// porque o cartão dela desce sozinho, e não quando não sobra cartão para trazer de volta.
+bool fold_holds(const Picture& before, const Picture& after);
+
 }  // namespace fala
