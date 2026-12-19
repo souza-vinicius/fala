@@ -229,6 +229,21 @@ Picture Engine::cancel(Instant now) {
   return picture(false, AccentQuiet{});
 }
 
+Picture Engine::chord(Instant now) {
+  Depth depth(depth_);
+  advance(now);
+  const auto* listening = std::get_if<PhaseListening>(&state_.phase);
+  if (listening != nullptr && listening->origin.kind == Source::Kind::key &&
+      std::holds_alternative<PressHolding>(listening->press)) {
+    auto dropped = deps_.mic->stop();
+    (void)dropped;
+    state_.phase = PhaseIdle{NoticeNone{}};
+  }
+  auto pic = picture(false, AccentQuiet{});
+  pic.consumed = false;
+  return pic;
+}
+
 Picture Engine::cola(ClipId id, Instant now) {
   Depth depth(depth_);
   advance(now);

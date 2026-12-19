@@ -4,16 +4,45 @@
 #import <Carbon/Carbon.h>
 
 #include <atomic>
+#include <chrono>
+#include <pthread.h>
+#include <thread>
 
 namespace fala {
 namespace {
 
 std::atomic<int> posting_paste{0};
+std::atomic<int> paste_ups{0};
+std::atomic<bool> tap_attached{false};
+
+// Só o tap do shell entra neste modo. Enquanto o empréstimo espera, o Cmd+V passa pelo tap e nenhum
+// outro evento do Fala! roda: a tecla da pessoa segue direto, porque paste_in_flight está ligado.
+const CFStringRef kPasteMode = CFSTR("fala.emprestimo");
+
+// Quanto o Cmd+V pode levar para atravessar o tap. Passado isso, o sistema já desligou o tap por demora.
+constexpr auto kPassLimit = std::chrono::milliseconds(1000);
+
+// Quanto o campo tem para ler a área depois que o Cmd+V passou, antes de a cópia da pessoa voltar.
+// Padrão reversível de 11/12/2026. Um app que lê a área mais tarde ainda recebe a cópia antiga.
+constexpr auto kReadWindow = std::chrono::milliseconds(300);
+
+bool tap_serves_here() { return tap_attached.load() && pthread_main_np() != 0; }
+
+void spin(std::chrono::steady_clock::time_point until, const std::function<bool()>& done) {
+  while (!done() && std::chrono::steady_clock::now() < until) {
+    if (tap_serves_here()) {
+      CFRunLoopRunInMode(kPasteMode, 0.005, true);
+    } else {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+}
 
 }  // namespace
 
 void post_field_paste() {
   posting_paste.fetch_add(1);
+  const int before = paste_ups.load();
   const auto post = [](CGKeyCode key, bool down, CGEventFlags flags) {
     CGEventRef event = CGEventCreateKeyboardEvent(nullptr, key, down);
     CGEventSetFlags(event, flags);
@@ -26,10 +55,30 @@ void post_field_paste() {
   post(kVK_ANSI_V, true, command);
   post(kVK_ANSI_V, false, command);
   post(kVK_Command, false, 0);
+  // O tap roda nesta thread e segura o Cmd+V até ser atendido. Sem girar o modo do tap aqui, o campo
+  // só recebe o Cmd+V depois da devolução e cola a cópia antiga da pessoa.
+  if (tap_serves_here()) {
+    spin(std::chrono::steady_clock::now() + kPassLimit, [&] { return paste_ups.load() != before; });
+  }
+  spin(std::chrono::steady_clock::now() + kReadWindow, [] { return false; });
   posting_paste.fetch_sub(1);
 }
 
 bool paste_in_flight() { return posting_paste.load() > 0; }
+
+void attach_paste_tap(CFRunLoopSourceRef source) {
+  CFRunLoopAddSource(CFRunLoopGetMain(), source, kPasteMode);
+  tap_attached.store(true);
+}
+
+void note_paste_event(CGEventRef event, CGEventType type) {
+  if (type != kCGEventKeyUp || CGEventGetIntegerValueField(event, kCGEventSourceUserData) != kPasteMark) {
+    return;
+  }
+  if (CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) == kVK_ANSI_V) {
+    paste_ups.fetch_add(1);
+  }
+}
 
 namespace {
 

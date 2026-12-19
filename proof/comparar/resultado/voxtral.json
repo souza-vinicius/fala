@@ -1,0 +1,186 @@
+{
+ "modelo": "voxtral",
+ "linhas": [
+  {
+   "id": "curto-deploy",
+   "voz": "luciana",
+   "ms": 174,
+   "erros": 3,
+   "palavras": 9,
+   "texto": "Aviso a equipe que o deploy ficou para amanhã.",
+   "falado": "Avisa o time que o deploy ficou para amanhã."
+  },
+  {
+   "id": "curto-review",
+   "voz": "luciana",
+   "ms": 173,
+   "erros": 2,
+   "palavras": 10,
+   "texto": "Manda a nota do Reque para o financeiro hoje.",
+   "falado": "Manda a nota do pull request para o financeiro hoje."
+  },
+  {
+   "id": "vazio",
+   "voz": "luciana",
+   "ms": 5990,
+   "erros": 511,
+   "palavras": 0,
+   "texto": "**O que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o que é o",
+   "falado": ""
+  },
+  {
+   "id": "teto",
+   "voz": "luciana",
+   "ms": 1257,
+   "erros": 7,
+   "palavras": 81,
+   "texto": "Hoje de manhã eu revi o e-mail para o cliente. O ponto principal é que o deploy do aplicativo atrasou por causa de um teste que falhou na sexta. Preciso explicar e jargão demais, e o termostaging fica no meio porque é um nome de ambiente. A entrega completa fica para terça, depois o time confirmar o banco. Se alguém perguntar antes, diga que o recado já está com a pessoa responsável e que o prazo novo sai hoje.",
+   "falado": "Hoje de manhã eu revisei o e-mail para o cliente. O ponto principal é que o deploy do aplicativo atrasou por causa de um teste que falhou na sexta. Preciso explicar sem jargão demais, e o termo staging fica no meio porque é o nome do ambiente. A entrega completa fica para terça, depois que o time confirmar o banco. Se alguém perguntar antes, diga que o recado já está com a pessoa responsável e que o prazo novo sai hoje."
+  },
+  {
+   "id": "reuniao-luciana",
+   "voz": "luciana",
+   "ms": 249,
+   "erros": 1,
+   "palavras": 12,
+   "texto": "Marquei a reunião com a Fernanda para quinta-feira às 3 da tarde.",
+   "falado": "Marquei a reunião com a Fernanda para quinta-feira às três da tarde."
+  },
+  {
+   "id": "reuniao-reed",
+   "voz": "reed",
+   "ms": 121,
+   "erros": 11,
+   "palavras": 12,
+   "texto": "**Fernanda Paracinto Ferro**",
+   "falado": "Marquei a reunião com a Fernanda para quinta-feira às três da tarde."
+  },
+  {
+   "id": "orcamento-luciana",
+   "voz": "luciana",
+   "ms": 277,
+   "erros": 5,
+   "palavras": 13,
+   "texto": "O orçamento ficou em R$ 2.500,00 sem contar o frete.",
+   "falado": "O orçamento ficou em dois mil e quinhentos reais, sem contar o frete."
+  },
+  {
+   "id": "orcamento-reed",
+   "voz": "reed",
+   "ms": 164,
+   "erros": 12,
+   "palavras": 13,
+   "texto": "Olá, me chamo Milena, e você?",
+   "falado": "O orçamento ficou em dois mil e quinhentos reais, sem contar o frete."
+  },
+  {
+   "id": "merge-luciana",
+   "voz": "luciana",
+   "ms": 52,
+   "erros": 9,
+   "palavras": 9,
+   "texto": "Não.",
+   "falado": "Você consegue revisar o pull request antes do merge?"
+  },
+  {
+   "id": "merge-reed",
+   "voz": "reed",
+   "ms": 173,
+   "erros": 9,
+   "palavras": 9,
+   "texto": "Voca consiste em um pol-reques-tos-merge?",
+   "falado": "Você consegue revisar o pull request antes do merge?"
+  },
+  {
+   "id": "jira-luciana",
+   "voz": "luciana",
+   "ms": 228,
+   "erros": 0,
+   "palavras": 13,
+   "texto": "Abre um ticket no Jira e coloca o link do dashboard na descrição.",
+   "falado": "Abre um ticket no Jira e coloca o link do dashboard na descrição."
+  },
+  {
+   "id": "jira-reed",
+   "voz": "reed",
+   "ms": 164,
+   "erros": 12,
+   "palavras": 13,
+   "texto": "Abrir uma loja online no dashboard do Discord.",
+   "falado": "Abre um ticket no Jira e coloca o link do dashboard na descrição."
+  },
+  {
+   "id": "mercado-luciana",
+   "voz": "luciana",
+   "ms": 217,
+   "erros": 1,
+   "palavras": 12,
+   "texto": "Não esqueça de comprar pão, leite e café na volta para casa.",
+   "falado": "Não esquece de comprar pão, leite e café na volta para casa."
+  },
+  {
+   "id": "mercado-reed",
+   "voz": "reed",
+   "ms": 185,
+   "erros": 9,
+   "palavras": 12,
+   "texto": "Não é só comprar, é também curtir a casa.",
+   "falado": "Não esquece de comprar pão, leite e café na volta para casa."
+  },
+  {
+   "id": "sprint-luciana",
+   "voz": "luciana",
+   "ms": 215,
+   "erros": 0,
+   "palavras": 12,
+   "texto": "O sprint termina na sexta, então o code review precisa sair amanhã.",
+   "falado": "O sprint termina na sexta, então o code review precisa sair amanhã."
+  },
+  {
+   "id": "sprint-reed",
+   "voz": "reed",
+   "ms": 111,
+   "erros": 12,
+   "palavras": 12,
+   "texto": "Obrigado por sua atenção.",
+   "falado": "O sprint termina na sexta, então o code review precisa sair amanhã."
+  },
+  {
+   "id": "retorno-luciana",
+   "voz": "luciana",
+   "ms": 266,
+   "erros": 2,
+   "palavras": 13,
+   "texto": "Obrigado pelo retorno, vou conversar com o Tim e respondo até segunda.",
+   "falado": "Obrigado pelo retorno, vou conversar com o time e te respondo até segunda."
+  },
+  {
+   "id": "retorno-reed",
+   "voz": "reed",
+   "ms": 204,
+   "erros": 6,
+   "palavras": 13,
+   "texto": "Obrigado pelo retorno, vou conversar com o IMEI.",
+   "falado": "Obrigado pelo retorno, vou conversar com o time e te respondo até segunda."
+  },
+  {
+   "id": "wifi-luciana",
+   "voz": "luciana",
+   "ms": 265,
+   "erros": 1,
+   "palavras": 11,
+   "texto": "A senha do iê está colada na geladeira, perto do calendário.",
+   "falado": "A senha do wi-fi está colada na geladeira, perto do calendário."
+  },
+  {
+   "id": "wifi-reed",
+   "voz": "reed",
+   "ms": 264,
+   "erros": 3,
+   "palavras": 11,
+   "texto": "A senha do Wi-Fi é a colada na geladeira, mas do calendário?",
+   "falado": "A senha do wi-fi está colada na geladeira, perto do calendário."
+  }
+ ],
+ "rss_max_bytes": 4970299392
+}

@@ -20,3 +20,4 @@ tests/visual_diff
 tests/libfala_memory_audio.dylib
 Fala.app/
 third_party/llama.cpp/build/
+tests/paste_wait

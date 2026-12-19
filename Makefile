@@ -92,11 +92,12 @@ Fala.app/Contents/MacOS/Fala: Makefile $(SHELL_MM) src/shell/tokens.h src/shell/
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none --options runtime \
 		--entitlements src/shell/Fala.entitlements Fala.app
 
-test: tests/take_fake tests/ports_fake tests/download_model tests/field_host tests/activate_pid tests/take_machine tests/exit_model tests/visual_app tests/visual_diff
+test: tests/take_fake tests/ports_fake tests/download_model tests/field_host tests/activate_pid tests/take_machine tests/paste_wait tests/exit_model tests/visual_app tests/visual_diff
 	./tests/take_fake
 	./tests/ports_fake
 	./tests/download_model
 	./tests/take_machine
+	./tests/paste_wait
 	./tests/exit_model
 	./tests/exit_model durante-a-carga
 	scripts/check-network.sh
@@ -129,6 +130,11 @@ tests/ports_fake: tests/ports_fake.cpp tests/focus.mm $(PORT_CXX) $(PORT_MM) src
 
 tests/field_host: tests/field_host.mm
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/field_host.mm -framework Cocoa
+
+tests/paste_wait: tests/paste_wait.mm tests/focus.mm tests/field_host src/ports/pasteboard.mm src/fala/plain.cpp \
+	src/ports/pasteboard.hpp src/fala/*.hpp
+	$(CXX) $(CXXFLAGS) -I. -fobjc-arc -o $@ tests/paste_wait.mm tests/focus.mm src/ports/pasteboard.mm src/fala/plain.cpp \
+		-framework AppKit -framework ApplicationServices -framework Carbon
 
 tests/activate_pid: tests/activate_pid.mm tests/focus.mm
 	$(CXX) $(CXXFLAGS) -fobjc-arc -o $@ tests/activate_pid.mm tests/focus.mm -framework AppKit -framework ApplicationServices

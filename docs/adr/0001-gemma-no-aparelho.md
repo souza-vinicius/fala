@@ -47,3 +47,17 @@ Pensamento desligado. curto-deploy: 997 ms, entregue, Avise ao time que o deploy
 O dono comparou os dois textos com o falado em `proof/corpus/falas.tsv`. Ligado e desligado erram parecido: Aviza o time contra Avise ao time, e uma vírgula na tomada longa. O desligado é de 5 a 7 vezes mais rápido (997 ms contra 7704 ms; 3190 ms contra 16561 ms). O Fala! roda com o pensamento desligado.
 
 Não houve segundo modelo. Pontuação e os erros acima ficam anotados. O dono julga o português.
+
+## Comparação com modelos só de fala
+
+Medida em 11/12/2026 no mesmo Mac, repetida em 14/12/2026 e em 18/12/2026. O E4B foi comparado com dois modelos só de fala que rodam no Mac: o Whisper large-v3-turbo em q8_0, pelo whisper.cpp v1.9.6, e o Voxtral Mini 3B em Q4_K_M com projetor Q8_0, pelo mesmo llama.cpp b12024. Os arquivos, os hashes e os passos estão em `proof/comparar`. Cada modelo rodou como servidor local, já carregado. O tempo vai do envio do áudio até o texto, e vale a mais rápida de duas rodadas. O E4B usou o prompt do app, com o pensamento desligado.
+
+O corpus junta a fala de `proof/corpus` com oito frases de ditado de `proof/comparar/falas.tsv`, com nomes, número e termos em inglês. Cada frase nova foi gerada na voz Luciana e na voz Reed. A Reed é mais robótica e mostra como cada modelo erra com áudio ruim. Todas as vozes são sintéticas. Nenhuma gravação de pessoa entrou.
+
+Erro por palavra, sem pontuação e sem maiúsculas. Na voz Luciana: Whisper 6,2%, E4B 8,7%, Voxtral 15,9%. Sem a frase do orçamento, em que todos escrevem R$ 2.500 no lugar de dois mil e quinhentos reais: Whisper 3,8%, E4B 6,6%, Voxtral 14,3%. Na voz Reed: Whisper 65%, Voxtral 78%, E4B 80%. As três rodadas deram os mesmos erros.
+
+Tempo em 18/12/2026, com a máquina quieta. Os arquivos de `proof/comparar/resultado` são dessa rodada. Frase curta na voz Luciana, mediana: Voxtral 222 ms, E4B 281 ms, Whisper 434 ms. Tomada do teto: Whisper 672 ms, Voxtral 1257 ms, E4B 1559 ms. Residente máximo: Whisper 1,2 GB, Voxtral 5,0 GB, E4B 6,6 GB. Em 11/12/2026 os tempos ficaram perto desses. Em 14/12/2026 a máquina tinha carga média 12 e os tempos subiram de 1,5 a 2,5 vezes.
+
+O Whisper errou só sexta, que virou cesta, na tomada do teto, e pontuou o parágrafo. Ele trocou pull request por PURRECUEST e pool request, e time por Timmy. Ele devolve o texto em linhas, que o app precisaria juntar. O E4B foi bem na Luciana. Na Reed, inventou frases que ninguém falou. O Voxtral só transcreve no modo de transcrição, `[INST]` com o áudio e `lang:pt[TRANSCRIBE]`. Pelo chat, ele respondia como assistente. Mesmo nesse modo, reduziu a frase do merge a Não. No silêncio, os três inventaram texto. O app descarta silêncio antes do modelo.
+
+O Whisper só transcreve e não recebe instrução. A limpeza de vícios de fala não foi medida em nenhum dos três. Esta medida não troca o modelo. Trocar pede uma gravação de pessoa e a decisão do dono, e reabre a opção de um modelo só de fala desta ADR.

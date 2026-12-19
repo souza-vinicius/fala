@@ -2,6 +2,9 @@
 
 #include "fala/ports.hpp"
 
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -13,6 +16,11 @@ constexpr std::int64_t kPasteMark = 0x46414c41;
 
 void post_field_paste();
 bool paste_in_flight();
+
+// O tap de teclado do shell roda na thread principal e segura o Cmd+V postado até ser atendido.
+// attach_paste_tap dá ao empréstimo o run loop desse tap. note_paste_event conta o Cmd+V que passou.
+void attach_paste_tap(CFRunLoopSourceRef source);
+void note_paste_event(CGEventRef event, CGEventType type);
 
 class NsPasteboard : public Pasteboard {
  public:
