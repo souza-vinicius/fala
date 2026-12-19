@@ -24,8 +24,22 @@ struct TextoDesenhado {
   int alfa = 255;
 };
 
+// Um ícone em traço como o inventário o lê: o nome do desenho, a caixa do svg e a cor do traço.
+struct IconeDesenhado {
+  std::string nome;
+  double x = 0;
+  double y = 0;
+  double largura = 0;
+  double altura = 0;
+  int vermelho = 0;
+  int verde = 0;
+  int azul = 0;
+  int alfa = 255;
+};
+
 bool registroLigado = false;
 std::vector<TextoDesenhado> registro;
+std::vector<IconeDesenhado> icones;
 
 int canal8(CGFloat valor) {
   return std::clamp(static_cast<int>(std::lround(valor * 255.0)), 0, 255);
@@ -80,16 +94,36 @@ void anotarTexto(NSString* text, CGFloat x, CGFloat boxY, NSFont* font, NSColor*
   registro.push_back(std::move(item));
 }
 
+void anotarIcone(const char* nome, NSRect box, NSColor* color) {
+  if (!registroLigado) {
+    return;
+  }
+  NSColor* srgb = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]] ?: color;
+  IconeDesenhado item;
+  item.nome = nome;
+  item.x = NSMinX(box);
+  item.y = NSMinY(box);
+  item.largura = NSWidth(box);
+  item.altura = NSHeight(box);
+  item.vermelho = canal8(srgb.redComponent);
+  item.verde = canal8(srgb.greenComponent);
+  item.azul = canal8(srgb.blueComponent);
+  item.alfa = canal8(srgb.alphaComponent);
+  icones.push_back(std::move(item));
+}
+
 }  // namespace
 
 void FalaTextLogBegin(void) {
   registroLigado = true;
   registro.clear();
+  icones.clear();
 }
 
 void FalaTextLogEnd(void) {
   registroLigado = false;
   registro.clear();
+  icones.clear();
 }
 
 bool mesmoTexto(const TextoDesenhado& a, const TextoDesenhado& b) {
@@ -117,6 +151,30 @@ std::size_t textosUnicos() {
   return registro.size();
 }
 
+bool mesmoIcone(const IconeDesenhado& a, const IconeDesenhado& b) {
+  return a.nome == b.nome && a.x == b.x && a.y == b.y && a.largura == b.largura && a.altura == b.altura &&
+         a.vermelho == b.vermelho && a.verde == b.verde && a.azul == b.azul && a.alfa == b.alfa;
+}
+
+// Os ícones repetem como os textos quando o AppKit desenha duas vezes.
+std::size_t iconesUnicos() {
+  while (icones.size() % 2 == 0 && !icones.empty()) {
+    const std::size_t metade = icones.size() / 2;
+    bool repetido = true;
+    for (std::size_t indice = 0; indice < metade; ++indice) {
+      if (!mesmoIcone(icones[indice], icones[indice + metade])) {
+        repetido = false;
+        break;
+      }
+    }
+    if (!repetido) {
+      break;
+    }
+    icones.resize(metade);
+  }
+  return icones.size();
+}
+
 NSString* FalaTextLogJSON(void) {
   const std::size_t total = textosUnicos();
   std::string json = "{\"textos\":[";
@@ -135,8 +193,23 @@ NSString* FalaTextLogJSON(void) {
     json += jsonString(item.texto);
     json += numeros;
   }
+  json += "],\"icones\":[";
+  const std::size_t totalIcones = iconesUnicos();
+  for (std::size_t indice = 0; indice < totalIcones; ++indice) {
+    const IconeDesenhado& item = icones[indice];
+    if (indice != 0) {
+      json += ',';
+    }
+    char numeros[160];
+    std::snprintf(numeros, sizeof(numeros),
+                  ",\"x\":%.2f,\"y\":%.2f,\"largura\":%.2f,\"altura\":%.2f,\"cor\":[%d,%d,%d,%d]}", item.x, item.y,
+                  item.largura, item.altura, item.vermelho, item.verde, item.azul, item.alfa);
+    json += "{\"nome\":";
+    json += jsonString(item.nome);
+    json += numeros;
+  }
   json += "]}";
-  return [NSString stringWithUTF8String:json.c_str()] ?: @"{\"textos\":[]}";
+  return [NSString stringWithUTF8String:json.c_str()] ?: @"{\"textos\":[],\"icones\":[]}";
 }
 
 NSFont* FalaFont(CGFloat size, CGFloat cssWeight, BOOL serif, BOOL tabular) {
@@ -324,6 +397,20 @@ void FalaPrepare(CGContextRef context) {
   CGContextSetAllowsFontSmoothing(context, false);
   CGContextSetShouldAntialias(context, true);
   CGContextSetAllowsAntialiasing(context, true);
+  // O padrão do NSBezierPath achata a curva em cordas de até 0,6. Num raio de 1 a 2 pt a corda corta a ponta
+  // da barra e a quina do botão. Com 0,1 a curva fica como a do Chrome na referência.
+  [NSBezierPath setDefaultFlatness:0.1];
+  CGContextSetFlatness(context, 0.1);
+}
+
+NSRect FalaSnap(NSRect rect) {
+  // A folga de 1e-6 segura a conta que dá 21,4999999 onde o desenho pediu 21,5.
+  const auto ponto = [](CGFloat valor) { return std::floor(valor + 0.5 + 1e-6); };
+  const CGFloat x0 = ponto(NSMinX(rect));
+  const CGFloat y0 = ponto(NSMinY(rect));
+  const CGFloat x1 = ponto(NSMaxX(rect));
+  const CGFloat y1 = ponto(NSMaxY(rect));
+  return NSMakeRect(x0, y0, x1 - x0, y1 - y0);
 }
 
 NSBezierPath* FalaBottomRound(NSRect rect, CGFloat radius) {
@@ -367,163 +454,250 @@ void FalaStroke(NSBezierPath* path, NSColor* color, CGFloat width) {
   [path stroke];
 }
 
-static NSColor* need(unsigned hex) {
-  return [NSColor colorWithSRGBRed:((hex >> 16) & 255) / 255.0
-                             green:((hex >> 8) & 255) / 255.0
-                              blue:(hex & 255) / 255.0
-                             alpha:1];
+NSFont* FalaSans(CGFloat size, CGFloat cssWeight) { return FalaFont(size, cssWeight, NO, NO); }
+
+NSFont* FalaMono(CGFloat size, CGFloat cssWeight) {
+  // SF Mono, como o ui-monospace da referência. O peso vai no eixo wght para o inventário ler.
+  NSFont* font = [NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
+  NSFontDescriptor* varied = [font.fontDescriptor fontDescriptorByAddingAttributes:@{
+    NSFontVariationAttribute : @{@(0x77676874) : @(cssWeight)},
+  }];
+  NSFont* exact = [NSFont fontWithDescriptor:varied size:size];
+  return exact != nil ? exact : font;
 }
 
-NSRect FalaDrawChrome(NSRect bounds, NSString* side) {
-  NSBezierPath* shape = FalaRound(bounds, fala_ui::kWindowRadius);
-  [NSGraphicsContext.currentContext saveGraphicsState];
-  [shape addClip];
-  FalaFill(shape, fala_ui::Paper());
-  [fala_ui::Titlebar() setFill];
-  NSRectFill(NSMakeRect(0, 1, NSWidth(bounds), 36));
-  FalaFillRect(NSMakeRect(0, 37, NSWidth(bounds), 1), fala_ui::TitlebarLine());
-  FalaTraffic(13, 14);
-  NSFont* titleFont = FalaFont(13, 400, YES, NO);
-  NSString* title = @"Fala!";
-  const CGSize titleSize = FalaMeasure(title, titleFont, 0.13);
-  FalaDrawText(title, NSMidX(bounds) - titleSize.width / 2.0, 11, titleFont, fala_ui::Hex(0x4A4337), 17, 0.13);
-  if (side.length > 0) {
-    NSFont* sideFont = FalaFont(9, 400, NO, NO);
-    const CGFloat tracking = 0.9;
-    const CGSize sideSize = FalaMeasure(side, sideFont, tracking);
-    FalaDrawText(side, NSMaxX(bounds) - 13 - sideSize.width, 13.5, sideFont, fala_ui::SideInk(), 11, tracking);
+CGFloat FalaWidth(NSString* text, NSFont* font, CGFloat tracking) { return FalaMeasure(text, font, tracking).width; }
+
+void FalaText(NSString* text, CGFloat x, CGFloat lineTop, CGFloat lineHeight, NSFont* font, NSColor* color,
+              CGFloat tracking) {
+  if (text.length == 0 || font == nil) {
+    return;
   }
-  [NSGraphicsContext.currentContext restoreGraphicsState];
-  FalaStroke(FalaRound(NSInsetRect(bounds, 0.5, 0.5), fala_ui::kWindowRadius - 0.5), fala_ui::WindowBorder(), 1);
-  return NSMakeRect(13, 14, 11, 11);
+  const CGFloat natural = font.ascender - font.descender + font.leading;
+  FalaDrawText(text, x, lineTop + (lineHeight - natural) / 2.0, font, color, natural, tracking);
 }
 
-void FalaTraffic(CGFloat x, CGFloat y) {
-  const unsigned colors[] = {0xDF665C, 0xD9A441, 0x7FAB6C};
-  for (int index = 0; index < 3; ++index) {
-    NSRect dot = NSMakeRect(x + index * 19, y, 11, 11);
-    FalaFill(FalaRound(dot, 5.5), need(colors[index]));
+CGFloat FalaBaselineTop(NSFont* a, CGFloat aTop, CGFloat aLine, NSFont* b, CGFloat bLine) {
+  const CGFloat naturalA = a.ascender - a.descender + a.leading;
+  const CGFloat naturalB = b.ascender - b.descender + b.leading;
+  const CGFloat baseline = aTop + (aLine - naturalA) / 2.0 + a.ascender;
+  return baseline - ((bLine - naturalB) / 2.0 + b.ascender);
+}
+
+NSString* FalaKeyShort(uint64_t key) {
+  if (key == kVK_RightOption || key == 0) {
+    return @"⌥ direita";
   }
+  if (key == kVK_Option) {
+    return @"⌥ esquerda";
+  }
+  return FalaKeyName(key);
 }
 
-static NSBezierPath* scaled(NSBezierPath* path, NSRect box, CGFloat viewBox, CGFloat icon) {
-  const CGFloat scale = icon / viewBox;
-  const CGFloat ox = NSMidX(box) - icon / 2.0;
-  const CGFloat oy = NSMidY(box) - icon / 2.0;
-  NSAffineTransform* transform = [NSAffineTransform transform];
-  [transform translateXBy:ox yBy:oy];
-  [transform scaleBy:scale];
-  [path transformUsingAffineTransform:transform];
+NSString* FalaKeyGlyph(uint64_t key) {
+  if (key == kVK_RightOption || key == kVK_Option || key == 0) {
+    return @"⌥";
+  }
+  return FalaKeyName(key);
+}
+
+NSBezierPath* FalaShoulders(CGFloat bodyX, CGFloat bodyWidth, CGFloat size) {
+  NSBezierPath* path = [NSBezierPath bezierPath];
+  const CGFloat left = bodyX - size;
+  [path moveToPoint:NSMakePoint(left, 0)];
+  [path lineToPoint:NSMakePoint(bodyX, 0)];
+  [path lineToPoint:NSMakePoint(bodyX, size)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(left, size) radius:size startAngle:0 endAngle:270 clockwise:YES];
+  [path closePath];
+  const CGFloat right = bodyX + bodyWidth;
+  [path moveToPoint:NSMakePoint(right + size, 0)];
+  [path lineToPoint:NSMakePoint(right, 0)];
+  [path lineToPoint:NSMakePoint(right, size)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(right + size, size)
+                                   radius:size
+                               startAngle:180
+                                 endAngle:270
+                                clockwise:NO];
+  [path closePath];
   return path;
 }
 
-void FalaCheck(NSRect box) {
-  [[NSColor colorWithSRGBRed:0xED / 255.0 green:0x6A / 255.0 blue:0x43 / 255.0 alpha:0.16] setFill];
-  [[NSBezierPath bezierPathWithOvalInRect:box] fill];
-  NSBezierPath* mark = [NSBezierPath bezierPath];
-  [mark moveToPoint:NSMakePoint(2.2, 6.4)];
-  [mark lineToPoint:NSMakePoint(4.7, 8.9)];
-  [mark lineToPoint:NSMakePoint(9.8, 3.5)];
-  FalaStroke(scaled(mark, box, 12, 10), need(0xF07A52), 1.8 * (10.0 / 12.0));
-}
-
-void FalaLock(NSRect box) {
-  NSBezierPath* path = [NSBezierPath bezierPath];
-  [path appendBezierPathWithRoundedRect:NSMakeRect(3.4, 7, 9.2, 6.4) xRadius:1.7 yRadius:1.7];
-  [path moveToPoint:NSMakePoint(5.4, 7)];
-  [path lineToPoint:NSMakePoint(5.4, 5.2)];
-  [path appendBezierPathWithArcWithCenter:NSMakePoint(8, 5.2)
-                                   radius:2.6
-                               startAngle:180
-                                 endAngle:0
-                                clockwise:NO];
-  [path lineToPoint:NSMakePoint(10.6, 7)];
-  NSColor* ink = [NSColor colorWithSRGBRed:0xF3 / 255.0 green:0xEE / 255.0 blue:0xE4 / 255.0 alpha:0.66];
-  FalaStroke(scaled(path, box, 16, 10), ink, 1.35 * (10.0 / 16.0));
-}
-
-void FalaCopyIcon(NSRect box) {
-  NSBezierPath* path = [NSBezierPath bezierPath];
-  [path appendBezierPathWithRoundedRect:NSMakeRect(5.4, 5.4, 8, 8) xRadius:1.6 yRadius:1.6];
-  [path moveToPoint:NSMakePoint(10.6, 5.4)];
-  [path lineToPoint:NSMakePoint(10.6, 3.9)];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(9.1, 2.4) toPoint:NSMakePoint(7.6, 2.4) radius:1.5];
-  [path lineToPoint:NSMakePoint(3.9, 2.4)];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(2.4, 2.4) toPoint:NSMakePoint(2.4, 3.9) radius:1.5];
-  [path lineToPoint:NSMakePoint(2.4, 9.1)];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(2.4, 10.6) toPoint:NSMakePoint(3.9, 10.6) radius:1.5];
-  [path lineToPoint:NSMakePoint(5.4, 10.6)];
-  FalaStroke(scaled(path, box, 16, 13), need(0x8B8172), 1.4 * (13.0 / 16.0));
-}
-
-void FalaTrashIcon(NSRect box) {
-  NSBezierPath* path = [NSBezierPath bezierPath];
-  [path moveToPoint:NSMakePoint(3.6, 4.7)];
-  [path lineToPoint:NSMakePoint(12.4, 4.7)];
-  [path moveToPoint:NSMakePoint(6.4, 4.7)];
-  [path lineToPoint:NSMakePoint(6.4, 3.5)];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(6.4, 2.5) toPoint:NSMakePoint(7.4, 2.5) radius:1];
-  [path lineToPoint:NSMakePoint(8.6, 2.5)];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(9.6, 2.5) toPoint:NSMakePoint(9.6, 3.5) radius:1];
-  [path lineToPoint:NSMakePoint(9.6, 4.7)];
-  [path moveToPoint:NSMakePoint(5, 4.7)];
-  [path lineToPoint:NSMakePoint(5.45, 12)];
-  [path lineToPoint:NSMakePoint(6.65, 13.1)];
-  [path lineToPoint:NSMakePoint(9.35, 13.1)];
-  [path lineToPoint:NSMakePoint(10.55, 12)];
-  [path lineToPoint:NSMakePoint(11, 4.7)];
-  [path moveToPoint:NSMakePoint(6.8, 7)];
-  [path lineToPoint:NSMakePoint(6.8, 10.7)];
-  [path moveToPoint:NSMakePoint(9.2, 7)];
-  [path lineToPoint:NSMakePoint(9.2, 10.7)];
-  FalaStroke(scaled(path, box, 16, 13), need(0x8B8172), 1.4 * (13.0 / 16.0));
-}
-
-void FalaMicIcon(NSRect box) {
-  NSBezierPath* path = [NSBezierPath bezierPath];
-  [path appendBezierPathWithRoundedRect:NSMakeRect(5.7, 2.4, 4.6, 7.2) xRadius:2.3 yRadius:2.3];
-  [path moveToPoint:NSMakePoint(3.7, 7.7)];
-  [path curveToPoint:NSMakePoint(12.3, 7.7) controlPoint1:NSMakePoint(3.7, 11.2) controlPoint2:NSMakePoint(12.3, 11.2)];
-  [path moveToPoint:NSMakePoint(8, 12)];
-  [path lineToPoint:NSMakePoint(8, 13.8)];
-  [path moveToPoint:NSMakePoint(5.9, 13.8)];
-  [path lineToPoint:NSMakePoint(10.1, 13.8)];
-  FalaStroke(scaled(path, box, 16, 16), need(0x5E5547), 1.5);
-}
-
-void FalaAccessIcon(NSRect box) {
-  NSBezierPath* path = [NSBezierPath bezierPath];
-  [path appendBezierPathWithOvalInRect:NSMakeRect(6.2, 2.4, 3.6, 3.6)];
-  [path moveToPoint:NSMakePoint(8, 6.4)];
-  [path lineToPoint:NSMakePoint(8, 10.4)];
-  [path moveToPoint:NSMakePoint(5.4, 8.2)];
-  [path lineToPoint:NSMakePoint(10.6, 8.2)];
-  [path moveToPoint:NSMakePoint(8, 10.4)];
-  [path lineToPoint:NSMakePoint(5.7, 13.4)];
-  [path moveToPoint:NSMakePoint(8, 10.4)];
-  [path lineToPoint:NSMakePoint(10.3, 13.4)];
-  FalaStroke(scaled(path, box, 16, 16), need(0x5E5547), 1.5);
-}
-
-void FalaKeyboardIcon(NSRect box) {
-  NSBezierPath* path = [NSBezierPath bezierPath];
-  [path appendBezierPathWithRoundedRect:NSMakeRect(2.2, 4.2, 11.6, 7.6) xRadius:1.6 yRadius:1.6];
-  const CGFloat keys[] = {4.7, 7.1, 9.5, 11.4};
-  for (CGFloat key : keys) {
-    [path moveToPoint:NSMakePoint(key, 7)];
-    [path lineToPoint:NSMakePoint(key + 0.1, 7)];
+void FalaTrafficLights(CGFloat x, CGFloat y) {
+  NSColor* colors[] = {fala_ui::TrafficRed(), fala_ui::TrafficYellow(), fala_ui::TrafficGreen()};
+  for (int index = 0; index < 3; ++index) {
+    [colors[index] setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x + index * 20, y, 12, 12)] fill];
   }
-  [path moveToPoint:NSMakePoint(5.7, 9.6)];
-  [path lineToPoint:NSMakePoint(10.3, 9.6)];
-  FalaStroke(scaled(path, box, 16, 16), need(0x5E5547), 1.4);
 }
 
-void FalaDownloadIcon(NSRect box) {
+CGFloat FalaCardKeyWidth(NSString* text, CGFloat padding) {
+  return std::max<CGFloat>(20, FalaWidth(text, FalaMono(11, 500), 0) + 2 * padding);
+}
+
+void FalaCardKey(NSString* text, CGFloat x, CGFloat y, CGFloat padding, NSColor* ground, NSColor* ink) {
+  NSFont* font = FalaMono(11, 500);
+  const CGFloat width = FalaCardKeyWidth(text, padding);
+  FalaFill(FalaRound(FalaSnap(NSMakeRect(x, y, width, 20)), 5), ground);
+  const CGFloat textW = FalaWidth(text, font, 0);
+  FalaText(text, x + (width - textW) / 2.0, y + 4.5, 11, font, ink, 0);
+}
+
+void FalaMark(NSRect box, CGFloat bar, CGFloat gap, CGFloat margin, CGFloat exclGap, const CGFloat heights[5],
+              NSColor* bars, NSColor* excl, const char* logName) {
+  const auto piece = [&](NSRect rect, NSColor* color) {
+    const NSRect snapped = FalaSnap(rect);
+    FalaFill(FalaRound(snapped, bar / 2.0), color);
+    if (logName != nullptr) {
+      anotarIcone(logName, snapped, color);
+    }
+  };
+  const CGFloat width = 3 * bar + 3 * gap + margin + bar;
+  const CGFloat center = NSMidY(box);
+  CGFloat x = NSMinX(box) + (NSWidth(box) - width) / 2.0;
+  for (int index = 0; index < 3; ++index) {
+    const CGFloat height = heights[index];
+    piece(NSMakeRect(x, center - height / 2.0, bar, height), bars);
+    x += bar + gap;
+  }
+  x += margin;
+  const CGFloat column = heights[3] + exclGap + heights[4];
+  const CGFloat top = center - column / 2.0;
+  piece(NSMakeRect(x, top, bar, heights[3]), excl);
+  piece(NSMakeRect(x, top + heights[3] + exclGap, bar, heights[4]), excl);
+}
+
+namespace {
+
+void strokeIcon(const char* nome, NSBezierPath* path, NSRect box, CGFloat viewBox, NSColor* ink, CGFloat stroke,
+                NSLineCapStyle cap, NSLineJoinStyle join) {
+  anotarIcone(nome, box, ink);
+  const CGFloat scale = NSWidth(box) / viewBox;
+  NSAffineTransform* transform = [NSAffineTransform transform];
+  [transform translateXBy:NSMinX(box) yBy:NSMinY(box)];
+  [transform scaleBy:scale];
+  [path transformUsingAffineTransform:transform];
+  path.lineWidth = stroke * scale;
+  path.lineCapStyle = cap;
+  path.lineJoinStyle = join;
+  [ink setStroke];
+  [path stroke];
+}
+
+}  // namespace
+
+void FalaIconCheck(NSRect box, NSColor* ink, CGFloat stroke) {
   NSBezierPath* path = [NSBezierPath bezierPath];
-  [path moveToPoint:NSMakePoint(8, 3.2)];
-  [path lineToPoint:NSMakePoint(8, 11.2)];
-  [path moveToPoint:NSMakePoint(4.6, 8)];
-  [path lineToPoint:NSMakePoint(8, 11.6)];
-  [path lineToPoint:NSMakePoint(11.4, 8)];
-  FalaStroke(scaled(path, box, 16, 16), need(0x5E5547), 1.5);
+  [path moveToPoint:NSMakePoint(2, 5.2)];
+  [path lineToPoint:NSMakePoint(4.1, 7.2)];
+  [path lineToPoint:NSMakePoint(8, 3)];
+  strokeIcon("check", path, box, 10, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
+}
+
+void FalaIconTray(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPath];
+  [path moveToPoint:NSMakePoint(2.5, 10.5)];
+  [path lineToPoint:NSMakePoint(6, 10.5)];
+  [path lineToPoint:NSMakePoint(7, 12.5)];
+  [path lineToPoint:NSMakePoint(11, 12.5)];
+  [path lineToPoint:NSMakePoint(12, 10.5)];
+  [path lineToPoint:NSMakePoint(15.5, 10.5)];
+  [path moveToPoint:NSMakePoint(4.2, 4.5)];
+  [path lineToPoint:NSMakePoint(13.8, 4.5)];
+  [path lineToPoint:NSMakePoint(15.5, 10.5)];
+  [path lineToPoint:NSMakePoint(15.5, 14)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(14.5, 14) radius:1 startAngle:0 endAngle:90 clockwise:NO];
+  [path lineToPoint:NSMakePoint(2.5, 15)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(2.5, 14) radius:1 startAngle:90 endAngle:180 clockwise:NO];
+  [path lineToPoint:NSMakePoint(1.5, 10.5)];
+  [path closePath];
+  strokeIcon("bandeja", path, box, 18, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
+}
+
+void FalaIconCross(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(2, 2, 14, 14)];
+  [path moveToPoint:NSMakePoint(6.5, 6.5)];
+  [path lineToPoint:NSMakePoint(11.5, 11.5)];
+  [path moveToPoint:NSMakePoint(11.5, 6.5)];
+  [path lineToPoint:NSMakePoint(6.5, 11.5)];
+  strokeIcon("xis", path, box, 18, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleMiter);
+}
+
+void FalaIconLock(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(3.5, 8, 11, 7.5) xRadius:2 yRadius:2];
+  [path moveToPoint:NSMakePoint(6, 8)];
+  [path lineToPoint:NSMakePoint(6, 6)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(9, 6) radius:3 startAngle:180 endAngle:360 clockwise:NO];
+  [path lineToPoint:NSMakePoint(12, 8)];
+  strokeIcon("cadeado", path, box, 18, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
+}
+
+void FalaIconCopy(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(5.5, 5.5, 8, 8) xRadius:1.8 yRadius:1.8];
+  [path moveToPoint:NSMakePoint(10.5, 3.2)];
+  [path lineToPoint:NSMakePoint(10.5, 3)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(9, 3) radius:1.5 startAngle:0 endAngle:270 clockwise:YES];
+  [path lineToPoint:NSMakePoint(4, 1.5)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(4, 3) radius:1.5 startAngle:270 endAngle:180 clockwise:YES];
+  [path lineToPoint:NSMakePoint(2.5, 8)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(4, 8) radius:1.5 startAngle:180 endAngle:90 clockwise:YES];
+  [path lineToPoint:NSMakePoint(4.3, 9.5)];
+  strokeIcon("copiar", path, box, 16, ink, stroke, NSLineCapStyleButt, NSLineJoinStyleRound);
+}
+
+void FalaIconTrash(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPath];
+  [path moveToPoint:NSMakePoint(2.5, 4.5)];
+  [path lineToPoint:NSMakePoint(13.5, 4.5)];
+  [path moveToPoint:NSMakePoint(6.5, 4.5)];
+  [path lineToPoint:NSMakePoint(6.5, 3)];
+  [path lineToPoint:NSMakePoint(9.5, 3)];
+  [path lineToPoint:NSMakePoint(9.5, 4.5)];
+  [path moveToPoint:NSMakePoint(4, 4.5)];
+  [path appendBezierPathWithArcFromPoint:NSMakePoint(4.768, 13.5) toPoint:NSMakePoint(10.3, 13.5) radius:1];
+  [path appendBezierPathWithArcFromPoint:NSMakePoint(11.232, 13.5) toPoint:NSMakePoint(12, 4.5) radius:1];
+  [path lineToPoint:NSMakePoint(12, 4.5)];
+  strokeIcon("lixo", path, box, 16, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
+}
+
+void FalaIconMic(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(6.5, 2.5, 5, 8.5) xRadius:2.5 yRadius:2.5];
+  [path moveToPoint:NSMakePoint(4, 8.8)];
+  [path appendBezierPathWithArcWithCenter:NSMakePoint(9, 8.8) radius:5 startAngle:180 endAngle:0 clockwise:YES];
+  [path moveToPoint:NSMakePoint(9, 13.8)];
+  [path lineToPoint:NSMakePoint(9, 15.7)];
+  strokeIcon("microfone", path, box, 18, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleMiter);
+}
+
+void FalaIconPerson(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(7.6, 2.2, 2.8, 2.8)];
+  [path moveToPoint:NSMakePoint(3.5, 6.5)];
+  [path lineToPoint:NSMakePoint(9, 7.6)];
+  [path lineToPoint:NSMakePoint(14.5, 6.5)];
+  [path moveToPoint:NSMakePoint(9, 7.6)];
+  [path lineToPoint:NSMakePoint(9, 11)];
+  [path lineToPoint:NSMakePoint(6.6, 15.5)];
+  [path moveToPoint:NSMakePoint(9, 11)];
+  [path lineToPoint:NSMakePoint(11.4, 15.5)];
+  strokeIcon("pessoa", path, box, 18, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
+}
+
+void FalaIconBang(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPath];
+  [path moveToPoint:NSMakePoint(11, 5.5)];
+  [path lineToPoint:NSMakePoint(11, 13)];
+  [path moveToPoint:NSMakePoint(11, 16.6)];
+  [path lineToPoint:NSMakePoint(11, 16.7)];
+  strokeIcon("exclamacao", path, box, 22, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleMiter);
+}
+
+void FalaIconFold(NSRect box, NSColor* ink, CGFloat stroke, BOOL up) {
+  NSBezierPath* path = [NSBezierPath bezierPath];
+  const CGFloat tops[2] = {up ? 6.5 : 2.0, up ? 10.0 : 5.5};
+  for (const CGFloat y : tops) {
+    const CGFloat tip = up ? y - 3 : y + 3;
+    [path moveToPoint:NSMakePoint(3, y)];
+    [path lineToPoint:NSMakePoint(6, tip)];
+    [path lineToPoint:NSMakePoint(9, y)];
+  }
+  strokeIcon(up ? "subir" : "descer", path, box, 12, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
 }

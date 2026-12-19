@@ -16,6 +16,9 @@ struct AudioLevel {
 };
 
 AudioLevel measure_level(const Audio& audio);
+// Níveis de 0 a 1 dos últimos quadros de 30 ms, do mais antigo ao mais novo. Desenham a onda de
+// Ouvindo e não saem da memória.
+std::vector<float> voice_levels(const std::vector<unsigned char>& bytes, std::size_t count);
 // Sem fala: menos de kMinSpeechMs em quadros com voz. Um quadro tem voz quando passa de
 // kVoiceLoudDb, ou quando passa de kVoiceQuietDb e fica kVoiceAboveFloorDb acima do ruído.
 bool samples_silent(const Audio& audio);
@@ -28,6 +31,8 @@ class DeviceMic : public Mic {
   void start() override;
   Audio stop() override;
   bool silent(const Audio& audio) override;
+  // Os níveis da tomada em curso. Vazio fora de Ouvindo.
+  std::vector<float> levels(std::size_t count);
 
  private:
   struct Recorder;

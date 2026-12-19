@@ -54,7 +54,7 @@ on pick(id, now):
 
 Não há segundo método de começar. Não há `cola` na janela. Numa tela sem notch, o item da barra e o menu escuro chamam o mesmo `Top`. O HUD pinta os estados da tomada e some no ocioso e com o menu aberto. A troca segue `NSApplicationDidChangeScreenParametersNotification`.
 
-O realce da frase entregue é um painel transparente, sem foco, que ignora o mouse, no retângulo que o campo devolve para o trecho inserido. Sem retângulo, não há painel e não há aviso. O ícone do Dock nasce no build, a partir do tile do protótipo, e entra no `Info.plist`.
+O realce da frase entregue é um painel transparente, sem foco, que ignora o mouse, no retângulo que o campo devolve para o trecho inserido. Sem retângulo, não há painel e não há aviso. O ícone do Dock nasce no build, a partir do ícone do Dock da referência visual, e entra no `Info.plist`.
 
 ### Janela do Dock
 
@@ -114,7 +114,7 @@ Um estado privado, três capacidades, oito portas. As portas só têm nome na ra
 
 Atalho, notch, barra de menus e janela do Dock importam `Top`, `TrayWindow` ou `Gate`. Importar `State`, `Tray`, `Audio`, `Pasteboard`, `Field` ou `Speech` a partir dessas superfícies quebra o build. A raiz é o único código que nomeia `Deps`.
 
-O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. As linhas do app vão para o log do sistema no subsistema `com.fala.Fala`, categoria `app`. O comando é `log stream --predicate 'subsystem == "com.fala.Fala"'`. A cada troca de cartão o log diz só o estado, ouvindo, escrevendo ou repouso, nunca o texto. Ao encerrar, solta a porta de fala antes do processo sair. Enquanto a janela de permissões está aberta, o relógio confere as permissões. Voltar a ser o app ativo também confere. A Option direita é instalada quando a acessibilidade chega. `card_view.mm` pinta o cartão, o HUD e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta o item da barra e o menu escuro quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo do protótipo. `draw.mm` é o texto, o ícone e a moldura comum. O realce da frase entregue e o ícone do Dock saem do mesmo desenho. Nenhuma dessas vistas guarda fase.
+O desenho mora em `src/shell/`. `main.mm` é a raiz: atalho, relógio, cola e o lugar das janelas. As linhas do app vão para o log do sistema no subsistema `com.fala.Fala`, categoria `app`. O comando é `log stream --predicate 'subsystem == "com.fala.Fala"'`. A cada troca de cartão o log diz só o estado, ouvindo, escrevendo ou repouso, nunca o texto. Ao encerrar, solta a porta de fala antes do processo sair. Enquanto a janela de permissões está aberta, o relógio confere as permissões. Voltar a ser o app ativo também confere. A Option direita é instalada quando a acessibilidade chega. `card_view.mm` pinta o cartão, o HUD e a janela do modelo e das permissões a partir de um `Picture`. `tray_window.mm` pinta a bandeja a partir de um `TrayView`. `menu_bar.mm` pinta o item da barra e o menu escuro quando a tela não tem notch. `tokens.h` guarda cor, tamanho, raio, sombra e tempo da referência visual. `draw.mm` é o texto, o ícone e a moldura comum. O realce da frase entregue e o ícone do Dock saem do mesmo desenho. Nenhuma dessas vistas guarda fase.
 
 Ouvindo e Escrevendo são fases de um estado. Não são pacotes em sequência.
 
@@ -335,6 +335,7 @@ fn Clock.every(interval: Duration, fire: (Instant) -> ())
 - Janela do Fala! é `no_target`. Esse braço não escreve e não toca a área de transferência.
 - Escrita direta e empréstimo são braços diferentes de `commit`. O braço que lê de volta não chama `borrow`. O braço que não lê de volta não chama `write_and_read_back`. Não existe o valor "tenta os dois".
 - Antes do empréstimo, `Field.still` no token capturado. Se o campo já não é o focado, o final é guardada e `borrow` não roda.
+- Quando o aplicativo da frente não diz qual elemento está focado, `capture` devolve um `Aim` que não lê de volta e cujo token aponta para o aplicativo. É a cola às cegas. `Field.still` confere que o mesmo aplicativo continua na frente, que o Secure Input continua desligado e que o elemento focado, se aparecer, não é senha. Com o Secure Input ligado no começo, `capture` devolve o alvo vazio. O domínio não muda: é o braço do empréstimo.
 - `unrestorable` não modifica a área de transferência. Guardada é esse braço, o `no_target`, o foco que mudou, ou a escrita que não confirmou. Esses braços não chamam `Pasteboard`.
 - `restored` e `person_copied` são entregues. A cópia nova da pessoa fica só em `person_copied`.
 - `replace` só existe em `TrayWindow.copy`. Entrega e cola não chamam.

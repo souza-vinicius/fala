@@ -1,9 +1,13 @@
 #pragma once
 
 // A ordem é a da captura. O nome do arquivo é o estado, com espaço e acento.
+// Os nomes que terminam em " escuro" desenham a mesma vista com a aparência escura do macOS.
 
 inline const char* const kEstados[] = {
     "ocioso",
+    "ocioso recolhido",
+    "ocioso recolhido ouvindo",
+    "download antes do clique",
     "download em curso",
     "download falhou",
     "download pronto",
@@ -33,6 +37,17 @@ inline const char* const kEstados[] = {
     "menu da barra",
     "item da barra",
     "ícone do Dock",
+    "download antes do clique escuro",
+    "download em curso escuro",
+    "download falhou escuro",
+    "download pronto escuro",
+    "permissões escuro",
+    "permissões com 1 de 2 escuro",
+    "bandeja com recortes escuro",
+    "bandeja vazia escuro",
+    "bandeja aviso copiado escuro",
+    "bandeja aviso apagado escuro",
+    "item da barra escuro",
 };
 
 inline constexpr int kEstadoCount = sizeof(kEstados) / sizeof(kEstados[0]);

@@ -44,8 +44,8 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 .PHONY: test foundation app llama-libs modelo-local visual dist
 
 define run-visual
-	mkdir -p build/visual/app build/visual/lado-a-lado build/visual/prototipo
-	node scripts/capturar-prototipo.mjs
+	mkdir -p build/visual/app build/visual/lado-a-lado build/visual/referencia
+	node scripts/capturar-referencia.mjs
 	./tests/visual_app
 	./tests/visual_diff
 endef
@@ -109,11 +109,11 @@ visual: tests/visual_app tests/visual_diff
 
 tests/visual_app: tests/visual_app.mm tests/visual_estados.h src/shell/draw.mm src/shell/card_view.mm \
 	src/shell/tray_window.mm src/shell/menu_bar.mm src/shell/draw.h src/shell/card_view.h src/shell/tray_window.h \
-	src/shell/menu_bar.h src/shell/tokens.h \
+	src/shell/menu_bar.h src/shell/tokens.h src/ports/log.mm \
 	src/surfaces/notch.cpp src/surfaces/gate.cpp src/fala/plain.cpp src/fala/*.hpp src/surfaces/*.hpp
 	$(CXX) $(CXXFLAGS) -I. -fobjc-arc -Wl,-dead_strip -o $@ tests/visual_app.mm \
 		src/shell/draw.mm src/shell/card_view.mm src/shell/tray_window.mm src/shell/menu_bar.mm \
-		src/surfaces/notch.cpp src/surfaces/gate.cpp src/fala/plain.cpp \
+		src/surfaces/notch.cpp src/surfaces/gate.cpp src/fala/plain.cpp src/ports/log.mm \
 		-framework AppKit -framework QuartzCore -framework Carbon
 
 tests/visual_diff: tests/visual_diff.mm tests/visual_estados.h

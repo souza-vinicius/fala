@@ -49,6 +49,37 @@ constexpr double kVoiceLoudDb = -35;
 constexpr double kVoiceQuietDb = -50;
 constexpr double kVoiceAboveFloorDb = 15;
 constexpr int kMinSpeechMs = 300;
+// A onda de Ouvindo: -55 dBFS é a barra mais baixa e -15 dBFS a mais alta.
+constexpr double kLevelFloorDb = -55;
+constexpr double kLevelTopDb = -15;
+
+namespace {
+
+double frame_db(const std::vector<unsigned char>& bytes, std::size_t frame) {
+  double sum = 0;
+  for (std::size_t index = 0; index < kFrameSamples; ++index) {
+    const std::size_t at = (frame * kFrameSamples + index) * 2;
+    const auto value = static_cast<std::int16_t>(static_cast<std::uint16_t>(bytes[at]) |
+                                                 (static_cast<std::uint16_t>(bytes[at + 1]) << 8));
+    sum += static_cast<double>(value) * static_cast<double>(value);
+  }
+  const double rms = std::sqrt(sum / static_cast<double>(kFrameSamples));
+  return rms > 0 ? 20.0 * std::log10(rms / 32768.0) : -120.0;
+}
+
+}  // namespace
+
+std::vector<float> voice_levels(const std::vector<unsigned char>& bytes, std::size_t count) {
+  const std::size_t frames = bytes.size() / 2 / kFrameSamples;
+  const std::size_t first = frames > count ? frames - count : 0;
+  std::vector<float> levels;
+  levels.reserve(frames - first);
+  for (std::size_t frame = first; frame < frames; ++frame) {
+    const double db = frame_db(bytes, frame);
+    levels.push_back(static_cast<float>(std::clamp((db - kLevelFloorDb) / (kLevelTopDb - kLevelFloorDb), 0.0, 1.0)));
+  }
+  return levels;
+}
 
 AudioLevel measure_level(const Audio& audio) {
   AudioLevel level;
@@ -59,15 +90,7 @@ AudioLevel measure_level(const Audio& audio) {
   }
   std::vector<double> db(frames);
   for (std::size_t frame = 0; frame < frames; ++frame) {
-    double sum = 0;
-    for (std::size_t index = 0; index < kFrameSamples; ++index) {
-      const std::size_t at = (frame * kFrameSamples + index) * 2;
-      const auto value = static_cast<std::int16_t>(static_cast<std::uint16_t>(audio.bytes[at]) |
-                                                   (static_cast<std::uint16_t>(audio.bytes[at + 1]) << 8));
-      sum += static_cast<double>(value) * static_cast<double>(value);
-    }
-    const double rms = std::sqrt(sum / static_cast<double>(kFrameSamples));
-    db[frame] = rms > 0 ? 20.0 * std::log10(rms / 32768.0) : -120.0;
+    db[frame] = frame_db(audio.bytes, frame);
   }
   std::vector<double> sorted = db;
   std::sort(sorted.begin(), sorted.end());
@@ -152,6 +175,14 @@ Audio DeviceMic::stop() {
   audio.bytes = std::move(recorder_->state.bytes);
   recorder_->state.bytes.clear();
   return audio;
+}
+
+std::vector<float> DeviceMic::levels(std::size_t count) {
+  std::lock_guard<std::mutex> lock(recorder_->state.mutex);
+  if (recorder_->state.queue == nullptr) {
+    return {};
+  }
+  return voice_levels(recorder_->state.bytes, count);
 }
 
 bool DeviceMic::silent(const Audio& audio) {
