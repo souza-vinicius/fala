@@ -100,7 +100,7 @@ Depende da etapa 5. Feita nesta base.
 
 Instalação por download ou pelo código. Licença Apache 2.0 até o dono nomear outra. Sem telemetria, sem relatório de falha enviado, sem busca de atualização, sem pacote na Mac App Store.
 
-O download corre fora da thread principal, com andamento, retomada do parcial e conferência do arquivo. `make dist` gera o zip assinado em `build/dist`, sem o modelo. Sem perfil de notarização, o comando termina no zip e mostra como guardar a credencial. A conferência do build falha se uma API de rede aparecer fora da porta Models.
+O download corre fora da thread principal, com andamento, retomada do parcial e conferência do arquivo. `make dist` gera o zip assinado e notarizado em `build/dist`, sem o modelo. Sem perfil de notarização, o comando para antes de compilar e mostra como guardar a credencial. `SO_ASSINADO=1` gera um zip só assinado, com `-nao-notarizado` no nome, só para conferência. A conferência do build falha se uma API de rede aparecer fora da porta Models.
 
 Pronto quando `make test` passa, com o download local e a linha dos sockets, e `make dist` deixa o zip.
 

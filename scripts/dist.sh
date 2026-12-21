@@ -10,6 +10,20 @@ if [[ "${SIGN_ID:-}" == "" || "$SIGN_ID" == "-" ]]; then
   exit 1
 fi
 
+# Todo ZIP de publicação sai notarizado. SO_ASSINADO=1 gera um ZIP só assinado, para conferência,
+# com -nao-notarizado no nome. Esse ZIP não é candidato a publicação.
+so_assinado="${SO_ASSINADO:-}"
+if [[ -z "$so_assinado" ]]; then
+  if [[ -z "${NOTARY_PROFILE:-}" ]]; then
+    echo "sem NOTARY_PROFILE. Crie o perfil com xcrun notarytool store-credentials fala-notario --apple-id <apple id> --team-id SEZF9LV7JT e rode com NOTARY_PROFILE=fala-notario. Para um ZIP só de conferência, use SO_ASSINADO=1." >&2
+    exit 1
+  fi
+  if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    echo "o perfil de notarização $NOTARY_PROFILE não responde. Confira com xcrun notarytool history --keychain-profile $NOTARY_PROFILE." >&2
+    exit 1
+  fi
+fi
+
 app="build/dist/Fala.app"
 version="0.1.0"
 build=$(git rev-list --count HEAD)
@@ -18,6 +32,15 @@ zip="build/dist/Fala-${version}.zip"
 if [[ -n "$embarcado" ]]; then
   zip="build/dist/Fala-${version}-com-modelo.zip"
 fi
+final="$zip"
+if [[ -n "$so_assinado" ]]; then
+  final="${zip%.zip}-nao-notarizado.zip"
+  zip="$final"
+else
+  # Até a notarização ser confirmada, o ZIP fica com outro nome e não passa por um ZIP de publicação.
+  zip="${zip%.zip}-pendente.zip"
+fi
+rm -f "$final" "$zip"
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
@@ -68,16 +91,19 @@ verificar_tamanho() {
 }
 verificar_tamanho
 
-if [[ -n "${NOTARY_PROFILE:-}" ]] && xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
-  xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait
-  xcrun stapler staple "$app"
-  ditto -c -k --keepParent "$app" "$zip"
-  verificar_tamanho
-  if ! spctl -a -vv -t exec "$app" 2>&1 | grep -q "Notarized Developer ID"; then
-    echo "notarização não confirmada" >&2
-    exit 1
-  fi
-  echo "pacote notarizado"
-else
-  echo "pacote assinado, sem notarização. xcrun notarytool store-credentials fala-notario --apple-id <apple id> --team-id SEZF9LV7JT"
+if [[ -n "$so_assinado" ]]; then
+  echo "pacote só assinado, para conferência: $zip. Não publique este ZIP."
+  exit 0
 fi
+
+xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+ditto -c -k --keepParent "$app" "$zip"
+verificar_tamanho
+if ! spctl -a -vv -t exec "$app" 2>&1 | grep -q "Notarized Developer ID"; then
+  echo "notarização não confirmada; $zip não é candidato a publicação" >&2
+  exit 1
+fi
+mv "$zip" "$final"
+echo "pacote notarizado: $final"
