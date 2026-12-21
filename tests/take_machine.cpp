@@ -500,7 +500,7 @@ void check_model_failed() {
   fala::AxField field;
   fala::NsPasteboard board{"fala.teste.falha"};
   board.replace(fala::accept_plain("antes").value());
-  fala::WhisperSpeech speech{"/nonexistent/weights.bin"};
+  fala::WhisperSpeech speech{"/nonexistent/weights.bin", ""};
   OpenPermissions permissions;
   fala::FileTray tray(dir);
   fala::IdleClock clock;
