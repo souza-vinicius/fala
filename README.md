@@ -9,7 +9,7 @@ O ditado usa Whisper large-v3-turbo Q8_0 em português, com whisper.cpp v1.9.6 l
 - [Glossário](GLOSSARY.md) fixa as palavras. Recorte, bandeja e tomada não são a área de transferência.
 - [PRD](docs/prd.md) diz o que a primeira versão faz, o que fica de fora, e o que ainda está em aberto.
 - [Diretrizes](docs/diretrizes.md) desempatam quando o PRD não cobre o caso.
-- [ADRs](docs/adr/) registram o Gemma no aparelho, a bandeja separada da área de transferência, o código aberto fora da loja, e a Option direita com toque e segura.
+- [ADRs](docs/adr/) registram a escolha do modelo local, a bandeja separada da área de transferência, o código aberto fora da loja, e a Option direita com toque e segura.
 - [AGENTS.md](AGENTS.md) é a leitura de quem for implementar.
 - [Decisões](docs/decisions.tsv) é o registro desta base.
 
@@ -19,9 +19,11 @@ Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os term
 
 ## Instalar pelo download
 
-Baixe o zip `Fala-0.1.0.zip`. Mova o `Fala.app` para a pasta Aplicativos e abra. Conceda o microfone e a acessibilidade. Na primeira tela, clique em Baixar. Os dois arquivos do modelo somam cerca de 5,6 GB e não vêm dentro do zip. O Fala! só começa o download se o volume tem o que ainda falta, mais 10%.
+Quando a Release publicar um ZIP desta versão, escolha `Fala-0.1.0-com-modelo.zip` para a primeira abertura sem internet. Descompacte, mova `Fala.app` para Aplicativos e conceda Microfone e Acessibilidade. O Whisper já está no app: não há etapa de download.
 
-Se o Gatekeeper disser que o Fala! não pode ser aberto porque é de um desenvolvedor não identificado, o zip foi assinado sem notarização. Abra o Fala! uma vez e feche o aviso. Em Ajustes do Sistema, Privacidade e Segurança, clique em "Abrir Mesmo Assim" na linha do Fala! e confirme com a senha. Um pacote notarizado não pede esse passo.
+A variante leve `Fala-0.1.0.zip`, se publicada para esta versão, não inclui o Whisper. Nela, clique em Baixar para obter o único arquivo do modelo, de cerca de 874 MB. O Fala! só inicia essa transferência se o volume tiver o espaço que falta, mais 10%.
+
+Não desative nem contorne o Gatekeeper. Se o Mac bloquear o app, confira se o ZIP é o oficial e aguarde um pacote notarizado. Este texto não afirma que os pacotes Whisper já estão publicados.
 
 ## Instalar pelo código
 
