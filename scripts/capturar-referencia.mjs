@@ -68,6 +68,8 @@ const estados = [
   'hud descartada falha do modelo',
   'hud campo de senha',
   'menu da barra',
+  'menu da barra recolhido',
+  'menu da barra ouvindo',
   'item da barra',
   'ícone do Dock',
 ].map((nome) => ({ arquivo: nome, estado: nome, tema: '' }))

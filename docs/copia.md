@@ -244,31 +244,37 @@ Fala!
 
 Pronto
 
-4 de 30
-
 Ouvir
 
 ⌥ direita
 
 Colar último recorte
 
+Chego em dez minutos.
+
+Descer o notch
+
 Abrir bandeja
-
-24 h de prazo · sem conta
-
-Durante a tomada, Ouvir vira Ouvindo ou Escrevendo. O estado do cabeçalho acompanha: Ouvindo, Escrevendo, Entregue, Guardada, Descartada, Sem tomada, Recortes.
-
-O clique com o botão direito no item, ou com Control, abre o menu do sistema:
 
 Ocultar notch/HUD
 
-Ocultar bandeja
+Modelo
 
-Escolher modelo
+Gemma 4 E4B
 
 Encerrar Fala!
 
-Com o notch recolhido, o menu começa por Descer o notch, seguido de um separador. Com o notch ou o HUD oculto, o item de ocultar vira Mostrar notch/HUD. Com a janela da bandeja fechada, o segundo é Mostrar bandeja. Escolher modelo abre: Gemma 4 E4B, marcado, e Gemma 4 E2B, Whisper large-v3-turbo e Voxtral Mini 3B, esmaecidos.
+⌘Q
+
+4 de 30 · 24 h
+
+sem conta
+
+O clique no item, com o botão esquerdo, com o direito ou com Control, abre este painel. Não há outro menu. Embaixo de Colar último recorte vem o começo do recorte mais novo. Descer o notch só aparece com o notch recolhido. Com a janela da bandeja aberta, Abrir bandeja vira Fechar bandeja. Com o notch ou o HUD oculto, Ocultar notch/HUD vira Mostrar notch/HUD.
+
+Durante a tomada, Ouvir vira Ouvindo, com a dica ⌥ encerra, ou Escrevendo, esmaecido. Colar último recorte fica esmaecido. O estado do cabeçalho acompanha: Ouvindo, Escrevendo, Entregue, Guardada, Descartada, Sem tomada, Recortes.
+
+Modelo abre a lista ao lado: Gemma 4 E4B, marcado, e Gemma 4 E2B, Whisper large-v3-turbo e Voxtral Mini 3B, esmaecidos.
 
 ## Item da barra
 

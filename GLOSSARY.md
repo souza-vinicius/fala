@@ -40,6 +40,10 @@ _Avoid_: password, campo secreto
 A inserção de um texto no campo ativo, feita pelo Fala!.
 _Avoid_: paste, envio
 
+**Modelo embarcado**:
+O modelo que vem dentro do app, copiado no build. Com ele, o Fala! não baixa nada.
+_Avoid_: modelo incluso, bundle
+
 **Cola às cegas**:
 A cola com Cmd+V num aplicativo que não diz ao macOS qual é o campo ativo. O Fala! não confirma que o texto entrou.
 _Avoid_: paste cego, fallback

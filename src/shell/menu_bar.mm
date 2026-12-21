@@ -3,6 +3,7 @@
 #import "shell/draw.h"
 
 #include <algorithm>
+#include <vector>
 #import "shell/tokens.h"
 #import "surfaces/notch.hpp"
 
@@ -91,12 +92,33 @@ void prepareMenu() {
 
 }  // namespace
 
+// Um painel só para o item da barra, com qualquer clique: a tomada, o que aparece na tela, o modelo e sair.
+// As linhas que ligam e desligam mudam o próprio nome. Os números seguem docs/referencia/sinal.html.
+namespace {
+
+enum class Row { listen, paste, unfold, tray, surface, model, quit };
+
+struct MenuRow {
+  Row row;
+  NSRect rect;
+  BOOL off;
+};
+
+constexpr CGFloat kPad = 6;
+constexpr CGFloat kHeadH = 40;
+constexpr CGFloat kRuleH = 9;
+constexpr CGFloat kRowH = 34;
+constexpr CGFloat kRowTallH = 44;
+constexpr CGFloat kRowGap = 2;
+constexpr CGFloat kFootH = 28;
+
+}  // namespace
+
 @implementation FalaMenuPanelView {
   fala::Picture picture_;
-  NSRect listenHit_;
-  NSRect pasteHit_;
-  NSRect trayHit_;
-  BOOL listenOff_;
+  std::vector<MenuRow> rows_;
+  BOOL taking_;
+  BOOL writing_;
   BOOL pasteOff_;
   NSInteger selected_;
 }
@@ -115,20 +137,69 @@ void prepareMenu() {
 
 - (void)setPicture:(const fala::Picture&)picture {
   picture_ = picture;
-  listenOff_ = std::holds_alternative<fala::CardListening>(picture_.card) ||
-               std::holds_alternative<fala::CardWriting>(picture_.card);
-  pasteOff_ = picture_.tray_count == 0 && picture_.front.empty();
+  writing_ = std::holds_alternative<fala::CardWriting>(picture_.card);
+  taking_ = writing_ || std::holds_alternative<fala::CardListening>(picture_.card);
+  pasteOff_ = taking_ || picture_.front.empty();
+  [self layoutRows];
   [self keepSelection];
   [self setNeedsDisplay:YES];
 }
 
+- (void)setFolded:(BOOL)folded {
+  _folded = folded;
+  [self layoutRows];
+  [self keepSelection];
+  [self setNeedsDisplay:YES];
+}
+
+- (void)setTrayOpen:(BOOL)trayOpen {
+  _trayOpen = trayOpen;
+  [self setNeedsDisplay:YES];
+}
+
+- (void)setSurfaceHidden:(BOOL)surfaceHidden {
+  _surfaceHidden = surfaceHidden;
+  [self setNeedsDisplay:YES];
+}
+
+- (BOOL)showsPreview {
+  return !picture_.front.empty();
+}
+
+// Monta as linhas de cima para baixo, com as réguas entre os grupos.
+- (void)layoutRows {
+  rows_.clear();
+  const CGFloat width = fala_ui::kMenuW;
+  CGFloat y = kPad + kHeadH + kRuleH;
+  auto add = [&](Row row, CGFloat height, BOOL off) {
+    rows_.push_back(MenuRow{row, NSMakeRect(kPad, y, width - 2 * kPad, height), off});
+    y += height + kRowGap;
+  };
+  add(Row::listen, kRowH, writing_);
+  add(Row::paste, [self showsPreview] ? kRowTallH : kRowH, pasteOff_);
+  y += kRuleH - kRowGap;
+  if (self.folded) {
+    add(Row::unfold, kRowH, NO);
+  }
+  add(Row::tray, kRowH, NO);
+  add(Row::surface, kRowH, NO);
+  y += kRuleH - kRowGap;
+  add(Row::model, kRowH, NO);
+  y += kRuleH - kRowGap;
+  add(Row::quit, kRowH, NO);
+}
+
+- (CGFloat)rowsBottom {
+  return rows_.empty() ? kPad + kHeadH : NSMaxY(rows_.back().rect);
+}
+
 - (void)keepSelection {
-  const BOOL enabled[3] = {!listenOff_, !pasteOff_, YES};
-  if (selected_ >= 0 && selected_ < 3 && enabled[selected_]) {
+  const NSInteger count = static_cast<NSInteger>(rows_.size());
+  if (selected_ >= 0 && selected_ < count && !rows_[static_cast<size_t>(selected_)].off) {
     return;
   }
-  for (NSInteger index = 0; index < 3; ++index) {
-    if (enabled[index]) {
+  for (NSInteger index = 0; index < count; ++index) {
+    if (!rows_[static_cast<size_t>(index)].off) {
       selected_ = index;
       return;
     }
@@ -136,7 +207,34 @@ void prepareMenu() {
 }
 
 - (NSSize)fittedSize {
-  return NSMakeSize(fala_ui::kMenuW, 216);
+  return NSMakeSize(fala_ui::kMenuW, [self rowsBottom] + kRuleH + kFootH + kPad);
+}
+
+- (NSString*)titleOf:(Row)row {
+  switch (row) {
+    case Row::listen:
+      if (std::holds_alternative<fala::CardListening>(picture_.card)) {
+        return @"Ouvindo";
+      }
+      return writing_ ? @"Escrevendo" : @"Ouvir";
+    case Row::paste:
+      return @"Colar último recorte";
+    case Row::unfold:
+      return @"Descer o notch";
+    case Row::tray:
+      return self.trayOpen ? @"Fechar bandeja" : @"Abrir bandeja";
+    case Row::surface:
+      return self.surfaceHidden ? @"Mostrar notch/HUD" : @"Ocultar notch/HUD";
+    case Row::model:
+      return @"Modelo";
+    case Row::quit:
+      return @"Encerrar Fala!";
+  }
+  return @"";
+}
+
+- (void)drawRule:(CGFloat)top {
+  FalaFillRect(NSMakeRect(kPad + 4, top + 4, fala_ui::kMenuW - 2 * kPad - 8, 1), fala_ui::CardRule());
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
@@ -146,69 +244,139 @@ void prepareMenu() {
   NSRectFillUsingOperation(self.bounds, NSCompositingOperationCopy);
   FalaFill(FalaRound(self.bounds, fala_ui::kMenuRadius), fala_ui::MenuGround());
   const CGFloat width = NSWidth(self.bounds);
-  FalaText(@"Fala!", 16, 16, 18, FalaSans(14, 700), fala_ui::CardInk(), 0);
+  // Cabeça: Fala! e o estado, numa linha só.
+  FalaText(@"Fala!", kPad + 10, kPad + 11, 18, FalaSans(14, 700), fala_ui::CardInk(), 0);
   NSFont* stateFont = FalaSans(12, 400);
   NSString* phase = phaseName(picture_);
-  const CGFloat phaseX = width - 16 - FalaWidth(phase, stateFont, 0);
+  const CGFloat phaseX = width - kPad - 10 - FalaWidth(phase, stateFont, 0);
   [fala_ui::Sinal() setFill];
-  [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(phaseX - 13, 21.5, 7, 7)] fill];
-  FalaText(phase, phaseX, 17, 16, stateFont, fala_ui::CardInk2(), 0);
-  NSString* count = [NSString stringWithFormat:@"%zu de %d", picture_.tray_count, fala::kTetoClips];
-  FalaText(count, 16, 36, 16, FalaMono(11.5, 400), fala_ui::CardInk4(), 0);
-  FalaFillRect(NSMakeRect(10, 64, width - 20, 1), fala_ui::CardRule());
-  NSString* listen = @"Ouvir";
-  if (std::holds_alternative<fala::CardListening>(picture_.card)) {
-    listen = @"Ouvindo";
-  } else if (std::holds_alternative<fala::CardWriting>(picture_.card)) {
-    listen = @"Escrevendo";
-  }
-  NSString* titles[3] = {listen, @"Colar último recorte", @"Abrir bandeja"};
-  const BOOL off[3] = {listenOff_, pasteOff_, NO};
-  NSRect* hits[3] = {&listenHit_, &pasteHit_, &trayHit_};
+  [[NSBezierPath bezierPathWithOvalInRect:FalaSnap(NSMakeRect(phaseX - 13, kPad + 16.5, 7, 7))] fill];
+  FalaText(phase, phaseX, kPad + 12, 16, stateFont, fala_ui::CardInk2(), 0);
+  [self drawRule:kPad + kHeadH];
+
   NSFont* itemFont = FalaSans(13, 500);
-  for (int index = 0; index < 3; ++index) {
-    const NSRect item = NSMakeRect(6, 69 + index * 36, width - 12, 34);
-    *hits[index] = item;
-    if (index == selected_ && !off[index]) {
-      FalaFill(FalaRound(item, 8), fala_ui::White(0.10));
+  NSFont* subFont = FalaSans(11.5, 400);
+  NSFont* monoFont = FalaMono(11.5, 400);
+  Row previous = rows_.empty() ? Row::listen : rows_.front().row;
+  auto group = [](Row row) {
+    switch (row) {
+      case Row::listen:
+      case Row::paste:
+        return 0;
+      case Row::unfold:
+      case Row::tray:
+      case Row::surface:
+        return 1;
+      case Row::model:
+        return 2;
+      case Row::quit:
+        return 3;
     }
-    NSColor* ink = off[index] ? fala_ui::White(0.38) : fala_ui::CardInk();
-    FalaText(titles[index], 16, NSMinY(item) + 10.5, 13, itemFont, ink, 0);
-    if (index == 0) {
-      NSString* key = keyName(picture_);
-      FalaCardKey(key, NSMaxX(item) - 10 - FalaCardKeyWidth(key, 6), NSMinY(item) + 7, 6, fala_ui::CardKey(),
-                  fala_ui::CardInk());
+    return 0;
+  };
+  for (size_t index = 0; index < rows_.size(); ++index) {
+    const MenuRow& item = rows_[index];
+    if (index > 0 && group(item.row) != group(previous)) {
+      [self drawRule:NSMinY(item.rect) - kRuleH];
+    }
+    previous = item.row;
+    const NSRect rect = item.rect;
+    if (static_cast<NSInteger>(index) == selected_ && !item.off) {
+      FalaFill(FalaRound(FalaSnap(rect), 8), fala_ui::White(0.10));
+    }
+    NSColor* ink = item.off ? fala_ui::White(0.38) : fala_ui::CardInk();
+    const CGFloat right = NSMaxX(rect) - 10;
+    if (item.row == Row::paste && NSHeight(rect) > kRowH) {
+      const CGFloat top = NSMinY(rect) + (NSHeight(rect) - 29) / 2;
+      FalaText([self titleOf:item.row], NSMinX(rect) + 10, top, 13, itemFont, ink, 0);
+      NSString* text = [[NSString alloc] initWithBytes:picture_.front.front().text.value().data()
+                                                length:picture_.front.front().text.value().size()
+                                              encoding:NSUTF8StringEncoding];
+      FalaText(FalaFit(text ?: @"", subFont, 200, 0), NSMinX(rect) + 10, top + 15, 14, subFont, fala_ui::CardInk4(), 0);
+    } else {
+      FalaText([self titleOf:item.row], NSMinX(rect) + 10, NSMinY(rect) + 10.5, 13, itemFont, ink, 0);
+    }
+    if (item.row == Row::listen || item.row == Row::quit) {
+      NSString* key = item.row == Row::quit ? @"⌘Q"
+                      : std::holds_alternative<fala::CardListening>(picture_.card) ? @"⌥ encerra"
+                                                                                  : keyName(picture_);
+      FalaCardKey(key, right - FalaCardKeyWidth(key, 6), NSMinY(rect) + 7, 6, fala_ui::CardKey(), fala_ui::CardInk());
+    }
+    if (item.row == Row::model) {
+      FalaIconChevron(NSMakeRect(right - 10, NSMinY(rect) + 12, 10, 10), fala_ui::CardInk4(), 1.4);
+      NSString* name = @"Gemma 4 E4B";
+      FalaText(name, right - 16 - FalaWidth(name, monoFont, 0), NSMinY(rect) + 11.25, 11.5, monoFont, fala_ui::CardInk4(), 0);
     }
   }
-  FalaFillRect(NSMakeRect(10, 179, width - 20, 1), fala_ui::CardRule());
-  NSString* foot = [NSString stringWithFormat:@"%d h de prazo · sem conta", fala::kPrazoHours];
-  FalaText(foot, 16, 188, 16, FalaSans(11.5, 400), fala_ui::CardInk4(), 0);
+  // Rodapé: quantos recortes, o prazo e sem conta.
+  const CGFloat foot = [self rowsBottom] + kRuleH;
+  [self drawRule:[self rowsBottom]];
+  NSString* count = [NSString stringWithFormat:@"%zu de %d · %d h", picture_.tray_count, fala::kTetoClips, fala::kPrazoHours];
+  FalaText(count, kPad + 10, foot + 6, 16, monoFont, fala_ui::CardInk4(), 0);
+  NSString* account = @"sem conta";
+  FalaText(account, width - kPad - 10 - FalaWidth(account, monoFont, 0), foot + 6, 16, monoFont, fala_ui::CardInk4(), 0);
+}
+
+- (void)activate:(size_t)index {
+  if (index >= rows_.size() || rows_[index].off) {
+    return;
+  }
+  switch (rows_[index].row) {
+    case Row::listen:
+      if (self.onListen != nil) {
+        self.onListen();
+      }
+      break;
+    case Row::paste:
+      if (self.onPaste != nil) {
+        self.onPaste();
+      }
+      break;
+    case Row::unfold:
+      if (self.onUnfold != nil) {
+        self.onUnfold();
+      }
+      break;
+    case Row::tray:
+      if (self.onTray != nil) {
+        self.onTray();
+      }
+      break;
+    case Row::surface:
+      if (self.onSurface != nil) {
+        self.onSurface();
+      }
+      break;
+    case Row::model:
+      if (self.onModel != nil) {
+        self.onModel(rows_[index].rect);
+      }
+      break;
+    case Row::quit:
+      if (self.onQuit != nil) {
+        self.onQuit();
+      }
+      break;
+  }
 }
 
 - (void)mouseUp:(NSEvent*)event {
   const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
-  if (NSPointInRect(point, listenHit_) && !listenOff_ && self.onListen != nil) {
-    self.onListen();
-    return;
-  }
-  if (NSPointInRect(point, pasteHit_) && !pasteOff_ && self.onPaste != nil) {
-    self.onPaste();
-    return;
-  }
-  if (NSPointInRect(point, trayHit_) && self.onTray != nil) {
-    self.onTray();
+  for (size_t index = 0; index < rows_.size(); ++index) {
+    if (NSPointInRect(point, rows_[index].rect)) {
+      selected_ = static_cast<NSInteger>(index);
+      [self setNeedsDisplay:YES];
+      [self activate:index];
+      return;
+    }
   }
 }
 
 - (void)keyDown:(NSEvent*)event {
   const unsigned short code = event.keyCode;
   if (code == kVK_Return || code == kVK_ANSI_KeypadEnter) {
-    if (selected_ == 1 && !pasteOff_ && self.onPaste != nil) {
-      self.onPaste();
-    } else if (selected_ == 2 && self.onTray != nil) {
-      self.onTray();
-    } else if (selected_ == 0 && !listenOff_ && self.onListen != nil) {
-      self.onListen();
+    if (selected_ >= 0) {
+      [self activate:static_cast<size_t>(selected_)];
     }
     return;
   }
@@ -225,32 +393,31 @@ void prepareMenu() {
   if (!down && !up && !home && !end) {
     return;
   }
-  const BOOL enabled[3] = {!listenOff_, !pasteOff_, YES};
-  int live[3];
-  int count = 0;
-  for (int index = 0; index < 3; ++index) {
-    if (enabled[index]) {
-      live[count++] = index;
+  std::vector<NSInteger> live;
+  for (size_t index = 0; index < rows_.size(); ++index) {
+    if (!rows_[index].off) {
+      live.push_back(static_cast<NSInteger>(index));
     }
   }
-  if (count == 0) {
+  if (live.empty()) {
     return;
   }
-  int slot = 0;
+  const NSInteger count = static_cast<NSInteger>(live.size());
+  NSInteger slot = 0;
   if (home) {
     slot = 0;
   } else if (end) {
     slot = count - 1;
   } else {
-    int current = 0;
-    for (int index = 0; index < count; ++index) {
-      if (live[index] == selected_) {
+    NSInteger current = 0;
+    for (NSInteger index = 0; index < count; ++index) {
+      if (live[static_cast<size_t>(index)] == selected_) {
         current = index;
       }
     }
     slot = down ? (current + 1) % count : (current - 1 + count) % count;
   }
-  selected_ = live[slot];
+  selected_ = live[static_cast<size_t>(slot)];
   [self setNeedsDisplay:YES];
 }
 

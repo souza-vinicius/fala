@@ -69,3 +69,5 @@ void FalaIconPerson(NSRect box, NSColor* ink, CGFloat stroke);
 void FalaIconBang(NSRect box, NSColor* ink, CGFloat stroke);
 // A seta dupla: para cima sobe o cartão ou o HUD, para baixo traz o cartão de volta. viewBox de 12.
 void FalaIconFold(NSRect box, NSColor* ink, CGFloat stroke, BOOL up);
+// A seta para o lado da linha Modelo, em viewBox 10: M3.5 2 6.5 5 3.5 8.
+void FalaIconChevron(NSRect box, NSColor* ink, CGFloat stroke);

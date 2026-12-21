@@ -701,3 +701,11 @@ void FalaIconFold(NSRect box, NSColor* ink, CGFloat stroke, BOOL up) {
   }
   strokeIcon(up ? "subir" : "descer", path, box, 12, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
 }
+
+void FalaIconChevron(NSRect box, NSColor* ink, CGFloat stroke) {
+  NSBezierPath* path = [NSBezierPath bezierPath];
+  [path moveToPoint:NSMakePoint(3.5, 2)];
+  [path lineToPoint:NSMakePoint(6.5, 5)];
+  [path lineToPoint:NSMakePoint(3.5, 8)];
+  strokeIcon("avancar", path, box, 10, ink, stroke, NSLineCapStyleRound, NSLineJoinStyleRound);
+}
