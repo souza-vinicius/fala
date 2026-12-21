@@ -2,14 +2,14 @@
 
 Ditado no Mac, com o modelo no aparelho. A pessoa fala e o texto entra no campo ativo. O mesmo texto fica um tempo na bandeja, no notch e no Dock.
 
-A prova nativa nomeou a stack. A linguagem é C++. O binding é a biblioteca mtmd do llama.cpp 0.8.0, build 12024, ligada no processo do Fala!. O modelo carrega na abertura e fica enquanto o app está aberto. O arquivo é o Gemma 4 E4B em GGUF Q4_0, com o projetor multimodal BF16, de `ggml-org/gemma-4-E4B-it-GGUF`. O registro e as medidas da família estão em [docs/adr/0001-gemma-no-aparelho.md](docs/adr/0001-gemma-no-aparelho.md). O corpus e o comando estão em `proof/`.
+O ditado usa Whisper large-v3-turbo Q8_0 em português, com whisper.cpp v1.9.6 ligado ao próprio processo. O arquivo pesa 874.188.075 bytes e não precisa de um projetor. O modelo carrega uma vez e não usa rede para transcrever. Veja [a proposta e como avaliar](docs/adr/0005-whisper-embarcado.md) e [o comparativo anterior](docs/adr/0001-gemma-no-aparelho.md#comparação-com-modelos-só-de-fala).
 
 ## Onde ler
 
 - [Glossário](GLOSSARY.md) fixa as palavras. Recorte, bandeja e tomada não são a área de transferência.
 - [PRD](docs/prd.md) diz o que a primeira versão faz, o que fica de fora, e o que ainda está em aberto.
 - [Diretrizes](docs/diretrizes.md) desempatam quando o PRD não cobre o caso.
-- [ADRs](docs/adr/) registram o Gemma no aparelho, a bandeja separada da área de transferência, o código aberto fora da loja, e a Option direita com toque e segura.
+- [ADRs](docs/adr/) registram a escolha do modelo local, a bandeja separada da área de transferência, o código aberto fora da loja, e a Option direita com toque e segura.
 - [AGENTS.md](AGENTS.md) é a leitura de quem for implementar.
 - [Decisões](docs/decisions.tsv) é o registro desta base.
 
@@ -19,9 +19,11 @@ Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os term
 
 ## Instalar pelo download
 
-Baixe o zip `Fala-0.1.0.zip`. Mova o `Fala.app` para a pasta Aplicativos e abra. Conceda o microfone e a acessibilidade. Na primeira tela, clique em Baixar. Os dois arquivos do modelo somam cerca de 5,6 GB e não vêm dentro do zip. O Fala! só começa o download se o volume tem o que ainda falta, mais 10%.
+Quando a Release publicar um ZIP desta versão, escolha `Fala-0.1.0-com-modelo.zip` para a primeira abertura sem internet. Descompacte, mova `Fala.app` para Aplicativos e conceda Microfone e Acessibilidade. O Whisper já está no app: não há etapa de download.
 
-Se o Gatekeeper disser que o Fala! não pode ser aberto porque é de um desenvolvedor não identificado, o zip foi assinado sem notarização. Abra o Fala! uma vez e feche o aviso. Em Ajustes do Sistema, Privacidade e Segurança, clique em "Abrir Mesmo Assim" na linha do Fala! e confirme com a senha. Um pacote notarizado não pede esse passo.
+A variante leve `Fala-0.1.0.zip`, se publicada para esta versão, não inclui o Whisper. Nela, clique em Baixar para obter o único arquivo do modelo, de cerca de 874 MB. O Fala! só inicia essa transferência se o volume tiver o espaço que falta, mais 10%.
+
+Não desative nem contorne o Gatekeeper. Se o Mac bloquear o app, confira se o ZIP é o oficial e aguarde um pacote notarizado. Este texto não afirma que os pacotes Whisper já estão publicados.
 
 ## Instalar pelo código
 
@@ -33,7 +35,7 @@ make app
 open Fala.app
 ```
 
-`git submodule update --init` traz o llama.cpp fixado na prova. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` liga os dois arquivos E4B de `proof/models` em `~/Library/Application Support/Fala/modelo`, sem copiar os gigabytes. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
+`git submodule update --init` traz a revisão fixada do whisper.cpp. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` baixa e confere o Whisper em `proof/models` e liga o arquivo em `~/Library/Application Support/Fala/modelo`. `make app-com-modelo` embute o peso para uso sem rede. `make dist-com-modelo` gera o ZIP assinado e recusa arquivos de 2 GiB ou mais. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
 
 Se o Fala! aparece ligado na lista de Acessibilidade e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
 

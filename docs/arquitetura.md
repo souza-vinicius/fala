@@ -1,6 +1,6 @@
 # Arquitetura
 
-Mapa do aplicativo que a pessoa abre e que permanece aberto, com o ícone no Dock. Ele não abre no login. A prova nativa escolheu a stack. O registro está no ADR do Gemma. As palavras do glossário valem aqui. O nome do aplicativo é Fala!.
+Mapa do aplicativo que a pessoa abre e que permanece aberto, com o ícone no Dock. Ele não abre no login. A porta Speech usa o whisper.cpp no processo. A escolha e as condições de avaliação estão no ADR do Whisper. As palavras do glossário valem aqui. O nome do aplicativo é Fala!.
 
 O shell é um controle remoto. Atalho e notch, ou a barra de menus no lugar do notch, compartilham uma porta. A janela do Dock não começa tomada e não cola.
 

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Copia os pesos do Gemma para dentro do app, em Contents/Resources/modelo. O Fala! procura ali antes de
-# Application Support. Com os dois arquivos completos no pacote, ele não abre a janela de download e não
+# Copia os pesos do Whisper para dentro do app, em Contents/Resources/modelo. O Fala! procura ali antes de
+# Application Support. Com o arquivo completo no pacote, ele não abre a janela de download e não
 # usa a rede. Os nomes, os tamanhos e os SHA-256 vêm de src/ports/models.mm, a mesma fonte do download.
-# Uso: scripts/embarcar-modelo.sh <Fala.app> [pasta com os dois .gguf]
+# Uso: scripts/embarcar-modelo.sh <Fala.app> [pasta com o modelo]
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-app="${1:?uso: scripts/embarcar-modelo.sh <Fala.app> [pasta com os dois .gguf]}"
+app="${1:?uso: scripts/embarcar-modelo.sh <Fala.app> [pasta com o modelo]}"
 origem="${2:-$HOME/Library/Application Support/Fala/modelo}"
 destino="$app/Contents/Resources/modelo"
 fonte="$root/src/ports/models.mm"
@@ -15,7 +15,7 @@ texto() { sed -nE "s/.* $1 = \"([^\"]+)\";.*/\1/p" "$fonte" | head -1; }
 numero() { sed -nE "s/.* $1 = ([0-9]+)ULL;.*/\1/p" "$fonte" | head -1; }
 
 mkdir -p "$destino"
-for par in "kWeightsName kWeightsBytes kWeightsSha" "kProjectorName kProjectorBytes kProjectorSha"; do
+for par in "kWeightsName kWeightsBytes kWeightsSha"; do
   read -r chave_nome chave_bytes chave_sha <<<"$par"
   nome=$(texto "$chave_nome")
   bytes=$(numero "$chave_bytes")
@@ -47,6 +47,6 @@ for par in "kWeightsName kWeightsBytes kWeightsSha" "kProjectorName kProjectorBy
 done
 
 cat >"$destino/LEIA-ME.txt" <<'TXT'
-Gemma 4 E4B, nos arquivos GGUF da ggml-org, revisão a69f018d7678a2b9f5e705f8903d6fb29b9b25dc.
-O Gemma 4 sai sob a licença Apache 2.0, como diz docs/adr/0001-gemma-no-aparelho.md.
+Whisper large-v3-turbo Q8_0, da OpenAI, conversão de ggerganov/whisper.cpp.
+Licença MIT (veja ../Whisper-Weights-LICENSE.txt). Revisão 0b364b566045a405be7225ee1e415a073e04da77.
 TXT

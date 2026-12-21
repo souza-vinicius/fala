@@ -10,7 +10,7 @@ Preparando o Fala!
 
 O Fala! precisa do modelo neste Mac.
 
-2 arquivos · 5,6 GB
+1 arquivo · 0,9 GB
 
 Sem conta, sem áudio à mostra. Só o texto entra.
 
@@ -30,9 +30,9 @@ Uma vez só.
 
 3 min restantes
 
-2 arquivos
+1 arquivo
 
-3,5 de 5,6 GB
+0,5 de 0,9 GB
 
 Sem conta, sem áudio à mostra. Só o texto entra.
 
@@ -260,7 +260,7 @@ Ocultar notch/HUD
 
 Modelo
 
-Gemma 4 E4B
+Whisper Turbo Q8
 
 Encerrar Fala!
 
@@ -274,7 +274,7 @@ O clique no item, com o botão esquerdo, com o direito ou com Control, abre este
 
 Durante a tomada, Ouvir vira Ouvindo, com a dica ⌥ encerra, ou Escrevendo, esmaecido. Colar último recorte fica esmaecido. O estado do cabeçalho acompanha: Ouvindo, Escrevendo, Entregue, Guardada, Descartada, Sem tomada, Recortes.
 
-Modelo abre a lista ao lado: Gemma 4 E4B, marcado, e Gemma 4 E2B, Whisper large-v3-turbo e Voxtral Mini 3B, esmaecidos.
+Modelo abre a lista ao lado: Whisper Turbo Q8, marcado, e Gemma 4 E4B, Gemma 4 E2B e Voxtral Mini 3B, esmaecidos.
 
 ## Item da barra
 

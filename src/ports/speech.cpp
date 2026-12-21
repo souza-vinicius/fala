@@ -1,11 +1,6 @@
 #include "ports/speech.hpp"
 
-#include "chat.h"
-#include "common.h"
-#include "llama.h"
-#include "mtmd-helper.h"
-#include "mtmd.h"
-#include "sampling.h"
+#include "whisper.h"
 
 #include <dispatch/dispatch.h>
 
@@ -33,14 +28,6 @@ extern "C" void fala_log_line(const char* line);
 namespace fala {
 namespace {
 
-constexpr int kContext = 8192;
-constexpr int kPredict = 2048;
-constexpr int kBatch = 2048;
-constexpr int kUbatch = 512;
-constexpr int kPcmRate = 16000;
-constexpr const char* kPrompt =
-    "Transcribe the following speech segment in Brazilian Portuguese into Brazilian Portuguese text.";
-
 std::string trimmed(std::string text) {
   while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) {
     text.erase(text.begin());
@@ -51,84 +38,13 @@ std::string trimmed(std::string text) {
   return text;
 }
 
-// Na tomada real o modelo devolveu a frase inteira entre aspas. As aspas são do modelo, não da fala.
-// Só sai um par que embrulha o texto todo e não aparece no meio dele.
-std::string unquoted(std::string text) {
-  static const std::pair<std::string, std::string> pairs[] = {
-      {"\"", "\""}, {"“", "”"}, {"«", "»"}, {"'", "'"}, {"‘", "’"}};
-  for (const auto& [open, close] : pairs) {
-    if (text.size() < open.size() + close.size() || text.compare(0, open.size(), open) != 0 ||
-        text.compare(text.size() - close.size(), close.size(), close) != 0) {
-      continue;
-    }
-    std::string inner = text.substr(open.size(), text.size() - open.size() - close.size());
-    if (inner.find(open) != std::string::npos || inner.find(close) != std::string::npos) {
-      return text;
-    }
-    return trimmed(std::move(inner));
-  }
+// Junta segmentos de ditado sem remover aspas nem palavras da fala.
+std::string join_segment(std::string text, const char* segment) {
+  auto next = trimmed(segment == nullptr ? "" : segment);
+  if (next.empty()) return text;
+  if (!text.empty()) text += ' ';
+  text += next;
   return text;
-}
-
-bool time_footer(const std::string& line) {
-  std::size_t index = 0;
-  while (index < line.size() && std::isspace(static_cast<unsigned char>(line[index]))) {
-    ++index;
-  }
-  if (index >= line.size() || !std::isdigit(static_cast<unsigned char>(line[index]))) {
-    return false;
-  }
-  return line.find(" real") != std::string::npos;
-}
-
-std::string without_footer(const std::string& text) {
-  std::string kept;
-  std::size_t start = 0;
-  while (start <= text.size()) {
-    const auto end = text.find('\n', start);
-    const auto line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
-    if (time_footer(line)) {
-      break;
-    }
-    if (!kept.empty()) {
-      kept.push_back('\n');
-    }
-    kept += line;
-    if (end == std::string::npos) {
-      break;
-    }
-    start = end + 1;
-  }
-  return kept;
-}
-
-std::string speech_body(const std::string& output) {
-  const std::string mark = "<channel|>";
-  const auto pos = output.rfind(mark);
-  if (pos == std::string::npos) {
-    return without_footer(output);
-  }
-  return without_footer(output.substr(pos + mark.size()));
-}
-
-std::string strip_controls(const std::string& text, bool* saw_mark) {
-  std::string kept;
-  for (std::size_t index = 0; index < text.size();) {
-    if (text[index] == '<') {
-      const auto end = text.find('>', index + 1);
-      const auto newline = text.find('\n', index + 1);
-      if (end != std::string::npos && (newline == std::string::npos || end < newline)) {
-        if (saw_mark != nullptr) {
-          *saw_mark = true;
-        }
-        index = end + 1;
-        continue;
-      }
-    }
-    kept.push_back(text[index]);
-    ++index;
-  }
-  return kept;
 }
 
 void log_line(const std::string& line) {
@@ -136,35 +52,14 @@ void log_line(const std::string& line) {
   fala_log_line(line.c_str());
 }
 
-std::vector<float> pcm_f32(const std::vector<unsigned char>& bytes, int from_rate, int to_rate) {
-  if (bytes.size() < 2 || from_rate <= 0) {
-    return {};
+std::vector<float> pcm_f32(const std::vector<unsigned char>& bytes) {
+  std::vector<float> samples(bytes.size() / 2);
+  for (std::size_t i = 0; i < samples.size(); ++i) {
+    const auto low = static_cast<unsigned>(bytes[i * 2]);
+    const auto high = static_cast<unsigned>(bytes[i * 2 + 1]);
+    samples[i] = static_cast<float>(static_cast<std::int16_t>(low | (high << 8))) / 32768.0f;
   }
-  const std::size_t count = bytes.size() / 2;
-  std::vector<float> source(count);
-  for (std::size_t index = 0; index < count; ++index) {
-    const auto low = static_cast<unsigned>(bytes[index * 2]);
-    const auto high = static_cast<unsigned>(bytes[index * 2 + 1]);
-    const auto sample = static_cast<std::int16_t>(low | (high << 8));
-    source[index] = static_cast<float>(sample) / 32768.0f;
-  }
-  if (to_rate <= 0 || to_rate == from_rate) {
-    return source;
-  }
-  const double ratio = static_cast<double>(to_rate) / static_cast<double>(from_rate);
-  const auto out_count = static_cast<std::size_t>(std::llround(static_cast<double>(count) * ratio));
-  if (out_count == 0) {
-    return {};
-  }
-  std::vector<float> out(out_count);
-  for (std::size_t index = 0; index < out_count; ++index) {
-    const double position = static_cast<double>(index) / ratio;
-    const auto left = static_cast<std::size_t>(position);
-    const auto right = std::min(left + 1, count - 1);
-    const float mix = static_cast<float>(position - static_cast<double>(left));
-    out[index] = source[left] * (1.0f - mix) + source[right] * mix;
-  }
-  return out;
+  return samples;
 }
 
 struct Finish {
@@ -253,7 +148,7 @@ void clear_exit_impl(void* self) {
 
 }  // namespace
 
-struct MtmdSpeech::Impl {
+struct WhisperSpeech::Impl {
   struct Job {
     std::uint64_t epoch = 0;
     Audio audio;
@@ -262,17 +157,13 @@ struct MtmdSpeech::Impl {
   };
 
   std::filesystem::path weights;
-  std::filesystem::path projector;
   std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
   std::shared_ptr<std::atomic<std::uint64_t>> epoch = std::make_shared<std::atomic<std::uint64_t>>(1);
   std::atomic<bool> abort_infer{false};
   std::atomic<bool> stop{false};
   std::atomic<bool> shut{false};
-  std::atomic<bool> backend_ready{false};
   std::atomic<int> loads{0};
   std::atomic<double> load_seconds{0};
-  // O template do GGUF aceita enable_thinking. Desligado: contra o texto falado, o erro é parecido e o tempo cai.
-  std::atomic<bool> thinking{false};
   std::atomic<bool> warm{false};
 
   std::mutex queue_mu;
@@ -282,61 +173,31 @@ struct MtmdSpeech::Impl {
   std::mutex raw_mu;
   std::string raw;
 
-  llama_model* model = nullptr;
-  llama_context* context = nullptr;
-  mtmd_context* vision = nullptr;
-  common_chat_templates_ptr templates;
-  common_sampler* sampler = nullptr;
-  std::optional<common_batch> batch;
-  const llama_vocab* vocab = nullptr;
-  int sample_rate = kPcmRate;
-  int threads = 4;
-  llama_pos past = 0;
+  whisper_context* context = nullptr;
 
   static void release_self(void* self) { static_cast<Impl*>(self)->shutdown(); }
-
-  void prepare_backend() {
-    std::error_code missing;
-    if (!std::filesystem::is_regular_file(weights, missing) ||
-        !std::filesystem::is_regular_file(projector, missing)) {
-      return;
-    }
-    static std::once_flag once;
-    std::call_once(once, [] {
-      llama_backend_init();
-      common_init();
-    });
-    backend_ready.store(true);
-    arm_exit_hook();
-  }
-
-  explicit Impl(std::filesystem::path weights_in, std::filesystem::path projector_in)
-      : weights(std::move(weights_in)), projector(std::move(projector_in)) {
+  explicit Impl(std::filesystem::path path) : weights(std::move(path)) {
     (void)exit_impl_slot();
     set_exit_target(&Impl::release_self, this);
-    prepare_backend();
+    arm_exit_hook();
   }
 
   void shutdown() {
     clear_exit_target(this);
     clear_exit_impl(this);
-    if (shut.exchange(true)) {
-      return;
-    }
+    if (shut.exchange(true)) return;
     alive->store(false);
     stop.store(true);
     abort_infer.store(true);
     epoch->fetch_add(1);
+    {
+      std::lock_guard lock(queue_mu);
+      jobs.clear();
+    }
     queue_cv.notify_all();
-    if (worker.joinable()) {
-      worker.join();
-    }
-    // A carga publica o ponteiro no fim e pode ter passado do clear acima.
+    if (worker.joinable()) worker.join();
     clear_exit_impl(this);
-    release_model();
-    if (backend_ready.exchange(false)) {
-      llama_backend_free();
-    }
+    if (context) whisper_free(std::exchange(context, nullptr));
   }
 
   static bool should_abort(void* user) {
@@ -344,133 +205,33 @@ struct MtmdSpeech::Impl {
     return self->stop.load() || self->abort_infer.load();
   }
 
-  static bool keep_loading(float, void* user) {
-    const auto* self = static_cast<const Impl*>(user);
-    return !self->stop.load();
-  }
-
   bool current(std::uint64_t job_epoch) const {
     return !stop.load() && epoch->load() == job_epoch && !abort_infer.load();
   }
 
-  void release_model() {
-    if (sampler != nullptr) {
-      common_sampler_free(sampler);
-      sampler = nullptr;
-    }
-    templates.reset();
-    if (vision != nullptr) {
-      mtmd_free(vision);
-      vision = nullptr;
-    }
-    batch.reset();
-    if (context != nullptr) {
-      llama_free(context);
-      context = nullptr;
-    }
-    if (model != nullptr) {
-      llama_model_free(model);
-      model = nullptr;
-    }
-    vocab = nullptr;
-  }
-
   void load() {
-    if (loads.load() != 0 || stop.load()) {
-      return;
-    }
-    std::error_code missing;
-    if (!std::filesystem::is_regular_file(weights, missing) ||
-        !std::filesystem::is_regular_file(projector, missing)) {
-      return;
-    }
-    prepare_backend();
-    if (stop.load()) {
-      return;
-    }
+    if (loads.load() != 0 || stop.load()) return;
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(weights, error)) return;
     const auto started = std::chrono::steady_clock::now();
-    common_params params;
-    params.model.path = weights.string();
-    params.mmproj.path = projector.string();
-    params.n_ctx = kContext;
-    params.n_batch = kBatch;
-    params.n_ubatch = kUbatch;
-    params.sampling.temp = 0;
-    params.use_jinja = true;
-    postprocess_cpu_params(params.cpuparams, nullptr);
-    postprocess_cpu_params(params.cpuparams_batch, &params.cpuparams);
-    threads = std::max(1, params.cpuparams.n_threads);
-    auto model_params = common_model_params_to_llama(params);
-    model_params.progress_callback = keep_loading;
-    model_params.progress_callback_user_data = this;
-    model = llama_model_load_from_file(weights.c_str(), model_params);
-    if (model == nullptr || stop.load()) {
-      release_model();
-      return;
-    }
-    auto context_params = common_context_params_to_llama(params);
-    context_params.abort_callback = should_abort;
-    context_params.abort_callback_data = this;
-    context = llama_init_from_model(model, context_params);
-    if (context == nullptr) {
-      release_model();
-      return;
-    }
-    llama_set_abort_callback(context, should_abort, this);
-    auto media_params = mtmd_context_params_default();
-    media_params.use_gpu = params.mmproj_use_gpu;
-    media_params.flash_attn_type = params.flash_attn_type;
-    media_params.n_threads = threads;
-    media_params.print_timings = true;
-    media_params.warmup = params.warmup;
-    media_params.image_min_tokens = params.image_min_tokens;
-    media_params.image_max_tokens = params.image_max_tokens;
-    const auto usage = mtmd_get_memory_usage(projector.c_str(), media_params);
-    const int ubatch = static_cast<int>(llama_n_ubatch(context));
-    if (usage.use_non_causal && usage.image_max_tokens > ubatch) {
-      media_params.image_max_tokens = ubatch;
-      media_params.image_min_tokens = std::min(media_params.image_min_tokens, ubatch);
-    }
-    vision = mtmd_init_from_file(projector.c_str(), model, media_params);
-    if (vision == nullptr || !mtmd_support_audio(vision)) {
-      release_model();
-      return;
-    }
-    templates = common_chat_templates_init(model, "");
-    if (!templates) {
-      release_model();
-      return;
-    }
-    common_params_sampling sampling;
-    sampling.temp = 0;
-    sampler = common_sampler_init(model, sampling);
-    if (sampler == nullptr) {
-      release_model();
-      return;
-    }
-    batch.emplace(context);
-    vocab = llama_model_get_vocab(model);
-    const int rate = mtmd_get_audio_sample_rate(vision);
-    sample_rate = rate > 0 ? rate : kPcmRate;
-    llama_memory_clear(llama_get_memory(context), true);
-    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    load_seconds.store(seconds);
-    loads.store(1);
-    // Construído por último: o destrutor corre antes dos estáticos do ggml e ainda acha o contexto vivo.
-    // O shutdown zera o ponteiro. Quem destrói a Machine antes do exit não deixa o estático chamar um Impl morto.
+    // Não encaminha mensagens da biblioteca: áudio e texto não entram nos logs.
+    whisper_log_set([](enum ggml_log_level, const char*, void*) {}, nullptr);
+    auto params = whisper_context_default_params();
+    params.use_gpu = true;
+    context = whisper_init_from_file_with_params(weights.c_str(), params);
+    if (!context) return;
+    // Registra depois de inicializar o backend, para liberar o contexto antes dos estáticos do ggml.
     struct ExitRelease {
       ~ExitRelease() {
         auto* impl = static_cast<Impl*>(exit_impl_slot().exchange(nullptr));
-        if (impl != nullptr) {
-          impl->shutdown();
-        }
+        if (impl) impl->shutdown();
       }
     };
     static ExitRelease release;
     exit_impl_slot().store(this);
-    char line[1024];
-    std::snprintf(line, sizeof line, "Fala! modelo carregado em %s em %.1f s", weights.c_str(), seconds);
-    log_line(line);
+    load_seconds.store(std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count());
+    loads.store(1);
+    log_line("Fala! modelo Whisper carregado");
   }
 
   void deliver(Job& job, Transcript transcript) {
@@ -487,203 +248,51 @@ struct MtmdSpeech::Impl {
     deliver(job, std::move(transcript));
   }
 
-  bool eval_prompt(const std::string& formatted, mtmd_bitmap* bitmap, std::uint64_t job_epoch) {
-    const std::string marker = mtmd_default_marker();
-    std::vector<std::string> segments;
-    std::size_t start = 0;
-    std::size_t found = 0;
-    while ((found = formatted.find(marker, start)) != std::string::npos) {
-      segments.push_back(formatted.substr(start, found - start));
-      start = found + marker.size();
-    }
-    segments.push_back(formatted.substr(start));
-    if (segments.size() != 2) {
-      return false;
-    }
-    std::vector<mtmd_input_text> texts(segments.size());
-    std::vector<mtmd_input_part> parts;
-    const mtmd_bitmap* media = bitmap;
-    for (std::size_t index = 0; index < segments.size(); ++index) {
-      texts[index] = {segments[index].data(), segments[index].size(), false, true};
-      parts.push_back({&texts[index], nullptr});
-      if (index + 1 < segments.size()) {
-        parts.push_back({nullptr, media});
-      }
-    }
-    std::vector<const mtmd_input_part*> part_pointers;
-    part_pointers.reserve(parts.size());
-    for (const auto& part : parts) {
-      part_pointers.push_back(&part);
-    }
-    mtmd::input_chunks chunks(mtmd_input_chunks_init());
-    const int tokenized = mtmd_tokenize_from_parts(vision, chunks.ptr.get(), part_pointers.data(),
-                                                   part_pointers.size(), true);
-    if (tokenized != 0 || !current(job_epoch)) {
-      return false;
-    }
-    mtmd::batch_ptr media_batch;
-    const std::size_t count = chunks.size();
-    for (std::size_t index = 0; index < count; ++index) {
-      if (!current(job_epoch)) {
-        return false;
-      }
-      const auto* chunk = chunks[index];
-      const auto kind = mtmd_input_chunk_get_type(chunk);
-      if (kind == MTMD_INPUT_CHUNK_TYPE_TEXT) {
-        llama_pos next = past;
-        const int evaluated = mtmd_helper_eval_chunk_single(vision, context, chunk, past, 0, kBatch,
-                                                            index + 1 == count, &next);
-        if (evaluated != 0 || should_abort(this)) {
-          return false;
-        }
-        past = next;
-        continue;
-      }
-      float* embedding = nullptr;
-      if (media_batch) {
-        embedding = mtmd_batch_get_output_embd(media_batch.get(), chunk);
-      }
-      if (embedding == nullptr) {
-        media_batch.reset(mtmd_batch_init(vision));
-        if (mtmd_batch_add_chunk(media_batch.get(), chunk) != 0) {
-          return false;
-        }
-        for (std::size_t next_index = index + 1; next_index < count; ++next_index) {
-          const auto* next_chunk = chunks[next_index];
-          if (mtmd_input_chunk_get_type(next_chunk) == MTMD_INPUT_CHUNK_TYPE_TEXT) {
-            break;
-          }
-          if (mtmd_batch_add_chunk(media_batch.get(), next_chunk) != 0) {
-            break;
-          }
-        }
-        if (mtmd_batch_encode(media_batch.get()) != 0 || should_abort(this)) {
-          return false;
-        }
-        embedding = mtmd_batch_get_output_embd(media_batch.get(), chunk);
-      }
-      if (embedding == nullptr) {
-        return false;
-      }
-      llama_pos next = past;
-      const int decoded = mtmd_helper_decode_image_chunk(vision, context, chunk, embedding, past, 0, kBatch, &next,
-                                                         nullptr, nullptr);
-      if (decoded != 0 || should_abort(this)) {
-        return false;
-      }
-      past = next;
-    }
-    return current(job_epoch);
-  }
-
-  Transcript generate(std::uint64_t job_epoch, std::string& output) {
-    output.clear();
-    for (int step = 0; step < kPredict; ++step) {
-      if (!current(job_epoch)) {
-        return {};
-      }
-      const llama_token token = common_sampler_sample(sampler, context, -1);
-      common_sampler_accept(sampler, token, true);
-      if (llama_vocab_is_eog(vocab, token)) {
-        break;
-      }
-      output += common_token_to_piece(context, token);
-      batch->clear();
-      batch->add(token, past++, 0, true);
-      const int decoded = llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch->get());
-      if (decoded == 2 || should_abort(this)) {
-        return {};
-      }
-      if (decoded != 0) {
-        Transcript failed;
-        failed.kind = TranscriptKind::failed;
-        return failed;
-      }
-    }
-    if (!current(job_epoch)) {
-      return {};
-    }
-    return transcript_of_output(output);
-  }
-
-  std::string format_prompt() const {
-    const std::string prompt = std::string(mtmd_default_marker()) + kPrompt;
-    common_chat_msg message;
-    message.role = "user";
-    message.content = prompt;
-    common_chat_templates_inputs inputs;
-    inputs.messages.push_back(std::move(message));
-    inputs.add_generation_prompt = true;
-    inputs.use_jinja = true;
-    inputs.enable_thinking = thinking.load();
-    if (vocab != nullptr) {
-      inputs.add_bos = llama_vocab_get_add_bos(vocab);
-      inputs.add_eos = llama_vocab_get_add_eos(vocab);
-    }
-    return common_chat_templates_apply(templates.get(), inputs).prompt.str();
-  }
-
   void handle(Job job) {
-    if (stop.load() || epoch->load() != job.epoch) {
-      return;
-    }
+    if (stop.load() || epoch->load() != job.epoch) return;
     abort_infer.store(false);
-    if (stop.load() || epoch->load() != job.epoch) {
-      return;
-    }
-    if (loads.load() == 0) {
-      load();
-    }
-    if (!current(job.epoch)) {
-      return;
-    }
-    if (loads.load() == 0) {
-      deliver_failed(job);
-      return;
-    }
+    if (!current(job.epoch)) return;
     try {
-      llama_memory_clear(llama_get_memory(context), true);
-      past = 0;
-      common_sampler_reset(sampler);
-      const auto samples = pcm_f32(job.audio.bytes, kPcmRate, sample_rate);
+      const auto samples = pcm_f32(job.audio.bytes);
       if (samples.empty()) {
-        Transcript transcript;
-        transcript.kind = TranscriptKind::nothing;
-        deliver(job, std::move(transcript));
+        deliver(job, {TranscriptKind::nothing, std::nullopt});
         return;
       }
-      mtmd::bitmap_ptr bitmap(mtmd_bitmap_init_from_audio(samples.size(), samples.data()));
-      if (!bitmap) {
+      if (loads.load() == 0) load();
+      if (!current(job.epoch)) return;
+      if (!context) {
         deliver_failed(job);
         return;
       }
-      const std::string formatted = format_prompt();
-      if (!eval_prompt(formatted, bitmap.get(), job.epoch)) {
-        if (current(job.epoch)) {
-          deliver_failed(job);
-        }
+      auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+      params.language = "pt";
+      params.translate = false;
+      params.no_context = true;
+      params.no_timestamps = true;
+      params.print_special = false;
+      params.print_progress = false;
+      params.print_realtime = false;
+      params.print_timestamps = false;
+      params.abort_callback = should_abort;
+      params.abort_callback_user_data = this;
+      const auto status = whisper_full(context, params, samples.data(), static_cast<int>(samples.size()));
+      if (!current(job.epoch)) return;
+      if (status != 0) {
+        deliver_failed(job);
         return;
       }
-      std::string raw_text;
-      Transcript transcript = generate(job.epoch, raw_text);
+      std::string text;
+      for (int i = 0; i < whisper_full_n_segments(context); ++i) {
+        text = join_segment(std::move(text), whisper_full_get_segment_text(context, i));
+      }
       {
-        std::lock_guard<std::mutex> lock(raw_mu);
-        raw = raw_text;
+        std::lock_guard lock(raw_mu);
+        raw = text;
       }
-      if (!current(job.epoch)) {
-        return;
-      }
-      deliver(job, std::move(transcript));
-    } catch (const std::exception& error) {
-      log_line(std::string("Fala! fala: ") + error.what());
-      if (current(job.epoch)) {
-        deliver_failed(job);
-      }
+      deliver(job, transcript_of_output(text));
     } catch (...) {
-      log_line("Fala! fala: erro inesperado");
-      if (current(job.epoch)) {
-        deliver_failed(job);
-      }
+      log_line("Fala! falha ao transcrever");
+      deliver_failed(job);
     }
   }
 
@@ -731,13 +340,12 @@ struct MtmdSpeech::Impl {
 
 Transcript transcript_of_output(const std::string& output) {
   Transcript transcript;
-  bool saw_mark = false;
-  const auto speech = unquoted(trimmed(strip_controls(speech_body(output), &saw_mark)));
-  if (speech.empty()) {
-    transcript.kind = saw_mark ? TranscriptKind::marks_only : TranscriptKind::nothing;
+  const auto text = trimmed(output);
+  if (text.empty()) {
+    transcript.kind = TranscriptKind::nothing;
     return transcript;
   }
-  auto plain = accept_plain(speech);
+  auto plain = accept_plain(text);
   if (!plain) {
     transcript.kind = TranscriptKind::marks_only;
     return transcript;
@@ -747,8 +355,8 @@ Transcript transcript_of_output(const std::string& output) {
   return transcript;
 }
 
-MtmdSpeech::MtmdSpeech(std::filesystem::path weights, std::filesystem::path projector)
-    : impl_(std::make_unique<Impl>(std::move(weights), std::move(projector))) {
+WhisperSpeech::WhisperSpeech(std::filesystem::path weights)
+    : impl_(std::make_unique<Impl>(std::move(weights))) {
   impl_->worker = std::thread([impl = impl_.get()] {
     try {
       impl->run();
@@ -760,20 +368,20 @@ MtmdSpeech::MtmdSpeech(std::filesystem::path weights, std::filesystem::path proj
   });
 }
 
-void MtmdSpeech::shutdown() {
+void WhisperSpeech::shutdown() {
   if (impl_) {
     impl_->shutdown();
   }
 }
 
-MtmdSpeech::~MtmdSpeech() { shutdown(); }
+WhisperSpeech::~WhisperSpeech() { shutdown(); }
 
-void MtmdSpeech::abandon(Cancel) {
+void WhisperSpeech::abandon(Cancel) {
   impl_->abort_infer.store(true);
   impl_->epoch->fetch_add(1);
 }
 
-void MtmdSpeech::preload() {
+void WhisperSpeech::preload() {
   {
     std::lock_guard<std::mutex> lock(impl_->queue_mu);
     impl_->warm.store(true);
@@ -781,7 +389,7 @@ void MtmdSpeech::preload() {
   impl_->queue_cv.notify_one();
 }
 
-void MtmdSpeech::transcribe(Audio audio, Cancel cancel, std::function<void(TakeId, Transcript)> done) {
+void WhisperSpeech::transcribe(Audio audio, Cancel cancel, std::function<void(TakeId, Transcript)> done) {
   Impl::Job job;
   job.epoch = impl_->epoch->load();
   job.audio = std::move(audio);
@@ -794,15 +402,13 @@ void MtmdSpeech::transcribe(Audio audio, Cancel cancel, std::function<void(TakeI
   impl_->queue_cv.notify_one();
 }
 
-int MtmdSpeech::loads() const { return impl_->loads.load(); }
+int WhisperSpeech::loads() const { return impl_->loads.load(); }
 
-double MtmdSpeech::load_seconds() const { return impl_->load_seconds.load(); }
+double WhisperSpeech::load_seconds() const { return impl_->load_seconds.load(); }
 
-std::string MtmdSpeech::last_raw() const {
+std::string WhisperSpeech::last_raw() const {
   std::lock_guard<std::mutex> lock(impl_->raw_mu);
   return impl_->raw;
 }
-
-void MtmdSpeech::set_thinking(bool enabled) { impl_->thinking.store(enabled); }
 
 }  // namespace fala

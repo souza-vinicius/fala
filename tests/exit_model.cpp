@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
   }
   const auto models = fala::model_directory(home_env);
   const auto spec = fala::named_model(models);
-  if (!std::filesystem::is_regular_file(spec.weights) || !std::filesystem::is_regular_file(spec.projector)) {
+  if (!std::filesystem::is_regular_file(spec.weights)) {
     std::cerr << "exit_model: modelo ausente\n";
     return 2;
   }

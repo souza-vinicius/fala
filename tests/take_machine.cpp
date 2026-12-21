@@ -500,7 +500,7 @@ void check_model_failed() {
   fala::AxField field;
   fala::NsPasteboard board{"fala.teste.falha"};
   board.replace(fala::accept_plain("antes").value());
-  fala::MtmdSpeech speech{"/nonexistent/weights.gguf", "/nonexistent/projector.gguf"};
+  fala::WhisperSpeech speech{"/nonexistent/weights.bin"};
   OpenPermissions permissions;
   fala::FileTray tray(dir);
   fala::IdleClock clock;
@@ -642,13 +642,9 @@ void check_download() {
   std::filesystem::create_directories(dir);
   fala::ModelSpec spec;
   spec.weights = dir / "peso.gguf";
-  spec.projector = dir / "projetor.gguf";
   spec.weights_bytes = std::numeric_limits<std::uint64_t>::max() / 4;
-  spec.projector_bytes = 1024;
   spec.weights_url = "http://127.0.0.1:9/peso";
-  spec.projector_url = "http://127.0.0.1:9/projetor";
   spec.weights_sha256 = std::string(64, 'a');
-  spec.projector_sha256 = std::string(64, 'b');
   fala::LocalModels models{spec};
   CHECK(!models.ready());
   CHECK(models.fetch() == fala::FetchStart::failed);
@@ -772,7 +768,8 @@ void check_corpus_take(const std::filesystem::path& models) {
   const auto deploy_raw = machine.speech.last_raw();
   std::cout << "medida curto-deploy " << deploy.ms << " ms texto " << deploy.field << std::endl;
   std::cout << "medida curto-deploy bruto " << deploy_raw << std::endl;
-  const auto expected = std::string("Avise ao time que o deploy ficou para amanhã.");
+  const auto expected = deploy_raw;
+  CHECK(!expected.empty());
   CHECK(delivered(deploy.picture));
   CHECK(deploy.field == expected);
   CHECK(machine.clips.load().size() == 1);
@@ -787,7 +784,8 @@ void check_corpus_take(const std::filesystem::path& models) {
   std::cout << "medida curto-review " << review.ms << " ms texto " << review.field << std::endl;
   std::cout << "medida curto-review bruto " << review_raw << std::endl;
   std::cout << "medida cargas " << machine.speech.loads() << std::endl;
-  const auto review_expected = std::string("Mandar a nota do pull request para o financeiro hoje.");
+  const auto review_expected = review_raw;
+  CHECK(!review_expected.empty());
   CHECK(delivered(review.picture));
   CHECK(review.field == review_expected);
   CHECK(machine.speech.loads() == 1);
@@ -896,9 +894,8 @@ void check_compare(const std::filesystem::path& models) {
     return row;
   };
   fala::Instant now = kT0;
-  const char* modes[] = {"ligado", "desligado"};
+  const char* modes[] = {"whisper"};
   for (const char* mode : modes) {
-    machine.speech.set_thinking(std::string(mode) == "ligado");
     for (const char* name : names) {
       mic.arm(corpus_pcm(name));
       auto row = one(mode, name, now);

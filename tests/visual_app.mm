@@ -33,7 +33,7 @@ NSArray<NSNumber*>* levelsFrom(const int (&heights)[N], double reach) {
   return levels;
 }
 
-constexpr std::uint64_t kModeloBytes = 5600000000ULL;
+constexpr std::uint64_t kModeloBytes = 874188075ULL;
 const std::string kEscuro = " escuro";
 
 fala::Clip clip(std::uint64_t ident, const char* text) {

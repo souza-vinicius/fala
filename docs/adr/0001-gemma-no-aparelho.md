@@ -1,6 +1,6 @@
 # Gemma no aparelho
 
-Status: accepted
+Status: histórico. A troca experimental está proposta no [ADR 0005](0005-whisper-embarcado.md).
 
 O Fala! transforma fala em texto com um modelo Gemma 4 que aceita áudio, rodando no Mac. A [documentação de áudio do Gemma](https://ai.google.dev/gemma/docs/capabilities/audio) descreve reconhecimento de fala nos modelos E2B, E4B e 12B, e limita cada áudio a 30 segundos. Não há outro caminho de fala nesta versão.
 
