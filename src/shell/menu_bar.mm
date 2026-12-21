@@ -304,7 +304,7 @@ constexpr CGFloat kFootH = 28;
     }
     if (item.row == Row::model) {
       FalaIconChevron(NSMakeRect(right - 10, NSMinY(rect) + 12, 10, 10), fala_ui::CardInk4(), 1.4);
-      NSString* name = @"Gemma 4 E4B";
+      NSString* name = @"Whisper Turbo Q8";
       FalaText(name, right - 16 - FalaWidth(name, monoFont, 0), NSMinY(rect) + 11.25, 11.5, monoFont, fala_ui::CardInk4(), 0);
     }
   }

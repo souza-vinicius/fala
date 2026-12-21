@@ -18,19 +18,12 @@ extern "C" void fala_log_line(const char* line);
 
 namespace fala {
 
-constexpr std::uint64_t kWeightsBytes = 4590807392ULL;
-constexpr std::uint64_t kProjectorBytes = 991552256ULL;
-constexpr const char* kWeightsName = "gemma-4-E4B-it-Q4_0.gguf";
-constexpr const char* kProjectorName = "mmproj-gemma-4-E4B-it-BF16.gguf";
-// Revisão fixada pelo x-repo-commit de um HEAD. O hash é o x-linked-etag dessa revisão.
+constexpr std::uint64_t kWeightsBytes = 874188075ULL;
+constexpr const char* kWeightsName = "ggml-large-v3-turbo-q8_0.bin";
 constexpr const char* kWeightsUrl =
-    "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/a69f018d7678a2b9f5e705f8903d6fb29b9b25dc/"
-    "gemma-4-E4B-it-Q4_0.gguf";
-constexpr const char* kProjectorUrl =
-    "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/a69f018d7678a2b9f5e705f8903d6fb29b9b25dc/"
-    "mmproj-gemma-4-E4B-it-BF16.gguf";
-constexpr const char* kWeightsSha = "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2";
-constexpr const char* kProjectorSha = "f77995e4b6a569ab8f0d1bfdb7e8da4a0fa5b9e6f309b9bf3bdb76164d75e29f";
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/0b364b566045a405be7225ee1e415a073e04da77/"
+    "ggml-large-v3-turbo-q8_0.bin";
+constexpr const char* kWeightsSha = "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1";
 
 struct Item {
   std::string url;
@@ -273,8 +266,6 @@ struct LocalModels::Body {
   transfer_ = std::move(transfer);
   items_.push_back(fala::Item{std::move(spec.weights_url), std::move(spec.weights), spec.weights_bytes,
                               std::move(spec.weights_sha256)});
-  items_.push_back(fala::Item{std::move(spec.projector_url), std::move(spec.projector), spec.projector_bytes,
-                              std::move(spec.projector_sha256)});
   queue_ = dispatch_queue_create("com.fala.Fala.download", DISPATCH_QUEUE_SERIAL);
   return self;
 }
@@ -571,7 +562,7 @@ namespace fala {
 
 LocalModels::LocalModels(ModelSpec spec) : body_(std::make_unique<Body>()) {
   body_->spec = spec;
-  body_->transfer->total = spec.weights_bytes + spec.projector_bytes;
+  body_->transfer->total = spec.weights_bytes;
   const bool there = ready();
   body_->transfer->progress.kind = there ? ModelProgressKind::ready : ModelProgressKind::fetching;
   body_->transfer->progress.fraction = there ? 1 : 0;
@@ -581,8 +572,7 @@ LocalModels::LocalModels(ModelSpec spec) : body_(std::make_unique<Body>()) {
 LocalModels::~LocalModels() { cancel(); }
 
 bool LocalModels::ready() {
-  return file_bytes(body_->spec.weights) == body_->spec.weights_bytes && body_->spec.weights_bytes > 0 &&
-         file_bytes(body_->spec.projector) == body_->spec.projector_bytes && body_->spec.projector_bytes > 0;
+  return body_->spec.weights_bytes > 0 && file_bytes(body_->spec.weights) == body_->spec.weights_bytes;
 }
 
 void LocalModels::watch(std::function<void()> changed) {
@@ -624,25 +614,10 @@ FetchStart LocalModels::fetch() {
   }
   std::error_code error;
   std::filesystem::create_directories(body_->spec.weights.parent_path(), error);
-  std::filesystem::create_directories(body_->spec.projector.parent_path(), error);
-  const Item files[] = {
-      {body_->spec.weights_url, body_->spec.weights, body_->spec.weights_bytes, body_->spec.weights_sha256},
-      {body_->spec.projector_url, body_->spec.projector, body_->spec.projector_bytes, body_->spec.projector_sha256},
-  };
-  std::uint64_t have = 0;
-  std::uint64_t missing = 0;
-  for (const auto& item : files) {
-    if (file_bytes(item.path) == item.bytes) {
-      have += item.bytes;
-      continue;
-    }
-    auto partial = file_bytes(partial_path(item.path));
-    if (partial > item.bytes) {
-      partial = 0;
-    }
-    have += partial;
-    missing += item.bytes - partial;
-  }
+  const auto total = body_->spec.weights_bytes;
+  const auto partial = file_bytes(partial_path(body_->spec.weights));
+  const auto have = partial <= total ? partial : 0;
+  const auto missing = total - have;
   auto room = [&](const std::filesystem::path& directory, std::uint64_t need) {
     if (need == 0) {
       return true;
@@ -658,26 +633,7 @@ FetchStart LocalModels::fetch() {
     const auto margin = need / 10;
     return margin <= available - need;
   };
-  std::uint64_t weights_missing = 0;
-  std::uint64_t projector_missing = 0;
-  if (file_bytes(files[0].path) != files[0].bytes) {
-    auto partial = file_bytes(partial_path(files[0].path));
-    if (partial > files[0].bytes) {
-      partial = 0;
-    }
-    weights_missing = files[0].bytes - partial;
-  }
-  if (file_bytes(files[1].path) != files[1].bytes) {
-    auto partial = file_bytes(partial_path(files[1].path));
-    if (partial > files[1].bytes) {
-      partial = 0;
-    }
-    projector_missing = files[1].bytes - partial;
-  }
-  const bool same_volume = body_->spec.weights.parent_path() == body_->spec.projector.parent_path();
-  const bool fits = same_volume ? room(body_->spec.weights.parent_path(), missing)
-                                : room(body_->spec.weights.parent_path(), weights_missing) &&
-                                      room(body_->spec.projector.parent_path(), projector_missing);
+  const bool fits = !error && room(body_->spec.weights.parent_path(), missing);
   if (!fits) {
     {
       std::lock_guard<std::mutex> lock(body_->transfer->mu);
@@ -714,13 +670,9 @@ FetchStart LocalModels::fetch() {
 ModelSpec named_model(const std::filesystem::path& directory) {
   ModelSpec spec;
   spec.weights = directory / kWeightsName;
-  spec.projector = directory / kProjectorName;
   spec.weights_bytes = kWeightsBytes;
-  spec.projector_bytes = kProjectorBytes;
   spec.weights_url = kWeightsUrl;
-  spec.projector_url = kProjectorUrl;
   spec.weights_sha256 = kWeightsSha;
-  spec.projector_sha256 = kProjectorSha;
   return spec;
 }
 

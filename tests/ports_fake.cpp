@@ -254,17 +254,14 @@ void check_permissions() {
 
 void check_models(const TempDir& temp) {
   auto named = fala::named_model(temp.path / "modelo");
-  CHECK(named.weights.filename() == "gemma-4-E4B-it-Q4_0.gguf");
-  CHECK(named.projector.filename() == "mmproj-gemma-4-E4B-it-BF16.gguf");
-  CHECK(named.weights_bytes > named.projector_bytes);
+  CHECK(named.weights.filename() == "ggml-large-v3-turbo-q8_0.bin");
+  CHECK(named.weights_bytes == 874188075);
   CHECK(named.weights_sha256.size() == 64);
-  CHECK(named.projector_sha256.size() == 64);
   CHECK(named.weights_url.find("resolve/main") == std::string::npos);
-  CHECK(named.weights_url.find("a69f018d7678a2b9f5e705f8903d6fb29b9b25dc") != std::string::npos);
+  CHECK(named.weights_url.find("0b364b566045a405be7225ee1e415a073e04da77") != std::string::npos);
   {
     std::filesystem::create_directories(named.weights.parent_path());
     std::ofstream(named.weights) << "x";
-    std::ofstream(named.projector) << "y";
     fala::LocalModels models(named);
     CHECK(!models.ready());
   }
@@ -297,45 +294,15 @@ void check_pasteboard_and_field() {
 }
 
 void check_speech() {
-  const auto with_mark = fala::transcript_of_output(
-      "pensamento<channel|>Aviza o time que o deploy ficou para amanhã");
-  CHECK(with_mark.kind == fala::TranscriptKind::words);
-  CHECK(with_mark.words->value() == "Aviza o time que o deploy ficou para amanhã");
-  const auto clean = fala::transcript_of_output("Mandar a nota do pull request para o financeiro hoje.");
+  const auto clean = fala::transcript_of_output("  Manda a nota do pull request. \n");
   CHECK(clean.kind == fala::TranscriptKind::words);
-  CHECK(clean.words->value() == "Mandar a nota do pull request para o financeiro hoje.");
-  const auto quoted = fala::transcript_of_output("\"O deploy ficou para amanhã.\"\n");
+  CHECK(clean.words->value() == "Manda a nota do pull request.");
+  const auto quoted = fala::transcript_of_output("“O deploy ficou para amanhã.”");
   CHECK(quoted.kind == fala::TranscriptKind::words);
-  CHECK(quoted.words->value() == "O deploy ficou para amanhã.");
-  const auto curly = fala::transcript_of_output("“O deploy ficou para amanhã.”");
-  CHECK(curly.words->value() == "O deploy ficou para amanhã.");
-  const auto cited = fala::transcript_of_output("\"Sim\", ela disse, \"amanhã\"");
-  CHECK(cited.words->value() == "\"Sim\", ela disse, \"amanhã\"");
-  const auto only_quotes = fala::transcript_of_output("\"\"");
-  CHECK(only_quotes.kind == fala::TranscriptKind::nothing);
-  const auto marks = fala::transcript_of_output("<channel|><turn|>");
-  CHECK(marks.kind == fala::TranscriptKind::marks_only);
-  const auto empty = fala::transcript_of_output("");
+  CHECK(quoted.words->value() == "“O deploy ficou para amanhã.”");
+  const auto empty = fala::transcript_of_output(" \n\t");
   CHECK(empty.kind == fala::TranscriptKind::nothing);
-  const auto blank_after = fala::transcript_of_output("<channel|>\n\n");
-  CHECK(blank_after.kind == fala::TranscriptKind::nothing);
-
-  std::ifstream deploy("proof/saida-e4b/curto-deploy.log");
-  std::ifstream teto("proof/saida-e4b/teto.log");
-  CHECK(static_cast<bool>(deploy));
-  CHECK(static_cast<bool>(teto));
-  std::string deploy_text((std::istreambuf_iterator<char>(deploy)), std::istreambuf_iterator<char>());
-  std::string teto_text((std::istreambuf_iterator<char>(teto)), std::istreambuf_iterator<char>());
-  const auto short_speech = fala::transcript_of_output(deploy_text);
-  const auto long_speech = fala::transcript_of_output(teto_text);
-  CHECK(short_speech.kind == fala::TranscriptKind::words);
-  CHECK(long_speech.kind == fala::TranscriptKind::words);
-  CHECK(short_speech.words->value().find('<') == std::string::npos);
-  CHECK(long_speech.words->value().find('<') == std::string::npos);
-  CHECK(short_speech.words->value().find("deploy") != std::string::npos);
-  CHECK(long_speech.words->value().find("staging") != std::string::npos);
-  CHECK(short_speech.words->value().find("thinking") == std::string::npos);
-  CHECK(long_speech.words->value().find("thinking") == std::string::npos);
+  CHECK(!empty.words);
 
   std::ifstream source("src/ports/speech.cpp");
   std::string body((std::istreambuf_iterator<char>(source)), std::istreambuf_iterator<char>());
@@ -554,7 +521,7 @@ void check_inserts_at_cursor() {
 }
 
 void check_speech_returns_while_the_process_runs() {
-  fala::MtmdSpeech speech{"/nonexistent/weights.gguf", "/nonexistent/projector.gguf"};
+  fala::WhisperSpeech speech{"/nonexistent/weights.bin"};
   std::atomic<int> calls{0};
   const auto start = std::chrono::steady_clock::now();
   speech.transcribe(fala::Audio{std::vector<unsigned char>(32, 1)}, fala::Cancel{7},

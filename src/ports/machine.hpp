@@ -22,7 +22,7 @@ struct Machine {
   DeviceMic mic;
   AxField field;
   NsPasteboard pasteboard;
-  MtmdSpeech speech;
+  WhisperSpeech speech;
   LocalModels models;
   SystemPermissions permissions;
   FileTray clips;

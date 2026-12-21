@@ -138,16 +138,12 @@ Server start_server(const std::filesystem::path& root, const std::filesystem::pa
 }
 
 fala::ModelSpec spec_for(const std::filesystem::path& dest, int port, const std::string& weights_sha,
-                         const std::string& projector_sha, std::uint64_t weights_bytes, std::uint64_t projector_bytes) {
+                         std::uint64_t weights_bytes) {
   fala::ModelSpec spec;
   spec.weights = dest / "weights";
-  spec.projector = dest / "projector";
   spec.weights_bytes = weights_bytes;
-  spec.projector_bytes = projector_bytes;
   spec.weights_url = "http://127.0.0.1:" + std::to_string(port) + "/weights";
-  spec.projector_url = "http://127.0.0.1:" + std::to_string(port) + "/projector";
   spec.weights_sha256 = weights_sha;
-  spec.projector_sha256 = projector_sha;
   return spec;
 }
 
@@ -197,11 +193,8 @@ int main() {
     std::filesystem::create_directories(served);
     std::filesystem::create_directories(dest);
     constexpr std::size_t kWeights = 3 * 1024 * 1024;
-    constexpr std::size_t kProjector = 2 * 1024 * 1024;
     write_file(served / "weights", kWeights, 11);
-    write_file(served / "projector", kProjector, 29);
     const auto weights_sha = sha256_bytes(served / "weights");
-    const auto projector_sha = sha256_bytes(served / "projector");
     std::ofstream(served / "PACE_MS") << "80\n";
     const auto log = root / "pedidos";
     auto server = start_server(served, log);
@@ -214,7 +207,7 @@ int main() {
       std::vector<double> painted;
     } probe;
 
-    auto spec = spec_for(dest, server.port, weights_sha, projector_sha, kWeights, kProjector);
+    auto spec = spec_for(dest, server.port, weights_sha, kWeights);
     fala::LocalModels models(spec);
     probe.models = &models;
     models.watch([&] {
@@ -247,7 +240,6 @@ int main() {
       check(probe.painted.back() == 1, "cartão chegou a 1");
     }
     check(sha256_bytes(dest / "weights") == weights_sha, "hash do peso");
-    check(sha256_bytes(dest / "projector") == projector_sha, "hash do projetor");
     check(models.fetch() == fala::FetchStart::already, "já estava pronto");
 
     std::filesystem::remove_all(dest);
@@ -255,7 +247,7 @@ int main() {
     std::filesystem::remove(served / "PACE_MS");
     std::ofstream(served / "DROP") << "700000\n";
     std::ofstream(log, std::ios::trunc).close();
-    auto broken = spec_for(dest, server.port, weights_sha, projector_sha, kWeights, kProjector);
+    auto broken = spec_for(dest, server.port, weights_sha, kWeights);
     fala::LocalModels again(broken);
     check(again.fetch() == fala::FetchStart::started, "retomada começou");
     const bool dropped = wait_until(again, fala::ModelProgressKind::failed, std::chrono::seconds(20), nullptr);
@@ -281,7 +273,7 @@ int main() {
     std::filesystem::remove_all(dest);
     std::filesystem::create_directories(dest);
     std::ofstream(served / "SWAP") << "1\n";
-    auto swapped = spec_for(dest, server.port, weights_sha, projector_sha, kWeights, kProjector);
+    auto swapped = spec_for(dest, server.port, weights_sha, kWeights);
     fala::LocalModels mismatch(swapped);
     check(mismatch.fetch() == fala::FetchStart::started, "troca começou");
     check(wait_until(mismatch, fala::ModelProgressKind::failed, std::chrono::seconds(20), nullptr), "hash falha");
@@ -292,9 +284,7 @@ int main() {
 
     fala::ModelSpec huge = spec;
     huge.weights = dest / "enorme";
-    huge.projector = dest / "enorme-proj";
     huge.weights_bytes = std::numeric_limits<std::uint64_t>::max() / 4;
-    huge.projector_bytes = 1024;
     const auto before = bytes_of(log);
     fala::LocalModels nospace(huge);
     check(nospace.fetch() == fala::FetchStart::failed, "sem espaço falha na hora");
@@ -304,7 +294,7 @@ int main() {
     std::filesystem::remove_all(dest);
     std::filesystem::create_directories(dest);
     std::ofstream(served / "PACE_MS") << "50\n";
-    auto stopping = spec_for(dest, server.port, weights_sha, projector_sha, kWeights, kProjector);
+    auto stopping = spec_for(dest, server.port, weights_sha, kWeights);
     {
       fala::LocalModels live(stopping);
       check(live.fetch() == fala::FetchStart::started, "cancelar começou");

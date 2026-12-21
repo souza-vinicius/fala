@@ -2,7 +2,7 @@
 
 Ditado no Mac, com o modelo no aparelho. A pessoa fala e o texto entra no campo ativo. O mesmo texto fica um tempo na bandeja, no notch e no Dock.
 
-A prova nativa nomeou a stack. A linguagem é C++. O binding é a biblioteca mtmd do llama.cpp 0.8.0, build 12024, ligada no processo do Fala!. O modelo carrega na abertura e fica enquanto o app está aberto. O arquivo é o Gemma 4 E4B em GGUF Q4_0, com o projetor multimodal BF16, de `ggml-org/gemma-4-E4B-it-GGUF`. O registro e as medidas da família estão em [docs/adr/0001-gemma-no-aparelho.md](docs/adr/0001-gemma-no-aparelho.md). O corpus e o comando estão em `proof/`.
+O ditado usa Whisper large-v3-turbo Q8_0 em português, com whisper.cpp v1.9.6 ligado ao próprio processo. O arquivo pesa 874.188.075 bytes e não precisa de um projetor. O modelo carrega uma vez e não usa rede para transcrever. Veja [a proposta e como avaliar](docs/adr/0005-whisper-embarcado.md) e [o comparativo anterior](docs/adr/0001-gemma-no-aparelho.md#comparação-com-modelos-só-de-fala).
 
 ## Onde ler
 
@@ -33,7 +33,7 @@ make app
 open Fala.app
 ```
 
-`git submodule update --init` traz o llama.cpp fixado na prova. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` liga os dois arquivos E4B de `proof/models` em `~/Library/Application Support/Fala/modelo`, sem copiar os gigabytes. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
+`git submodule update --init` traz a revisão fixada do whisper.cpp. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` baixa e confere o Whisper em `proof/models` e liga o arquivo em `~/Library/Application Support/Fala/modelo`. `make app-com-modelo` embute o peso para uso sem rede. `make dist-com-modelo` gera o ZIP assinado e recusa arquivos de 2 GiB ou mais. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
 
 Se o Fala! aparece ligado na lista de Acessibilidade e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
 

@@ -12,13 +12,9 @@ namespace fala {
 
 struct ModelSpec {
   std::filesystem::path weights;
-  std::filesystem::path projector;
   std::uint64_t weights_bytes = 0;
-  std::uint64_t projector_bytes = 0;
   std::string weights_url;
-  std::string projector_url;
   std::string weights_sha256;
-  std::string projector_sha256;
 };
 
 class LocalModels : public Models {

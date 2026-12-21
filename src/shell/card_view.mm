@@ -833,7 +833,7 @@ NSString* gigabytes(double bytes) {
   if (kind == GateKind::model) {
     [self drawSupport:@[ @"O Fala! precisa do modelo neste Mac." ] top:186 paper:paper];
     if (total > 0) {
-      NSString* size = [NSString stringWithFormat:@"2 arquivos · %@ GB", gigabytes(total)];
+      NSString* size = [NSString stringWithFormat:@"1 arquivo · %@ GB", gigabytes(total)];
       FalaText(size, 28, 234, 16, FalaMono(11.5, 400), paper.ink3, 0);
     }
     [self drawFine:357 paper:paper];
@@ -859,7 +859,7 @@ NSString* gigabytes(double bytes) {
       FalaFill(FalaRound(FalaSnap(NSMakeRect(28, 308, 344 * fraction, 6)), 3), paper.ink);
     }
     NSFont* small = FalaMono(11.5, 400);
-    FalaText(@"2 arquivos", 28, 324, 16, small, paper.ink3, 0);
+    FalaText(@"1 arquivo", 28, 324, 16, small, paper.ink3, 0);
     if (total > 0) {
       NSString* done = [NSString stringWithFormat:@"%@ de %@ GB", gigabytes(total * fraction), gigabytes(total)];
       FalaText(done, 372 - FalaWidth(done, small, 0), 324, 16, small, paper.ink3, 0);

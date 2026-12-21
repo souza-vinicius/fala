@@ -32,7 +32,7 @@ extern "C" void fala_log_line(const char* line);
 
 namespace {
 
-// O modelo dentro do pacote, de make app-com-modelo, vale quando os dois arquivos estão completos. Senão vale o
+// O modelo dentro do pacote, de make app-com-modelo, vale quando o arquivo está completo. Senão vale o
 // de Application Support, que o download preenche. O pacote é só leitura: nada baixa nem escreve nele.
 std::filesystem::path chooseModels(const std::filesystem::path& home) {
   NSString* resources = NSBundle.mainBundle.resourcePath;
@@ -40,10 +40,8 @@ std::filesystem::path chooseModels(const std::filesystem::path& home) {
     const auto inside = std::filesystem::path(resources.UTF8String) / "modelo";
     const auto spec = fala::named_model(inside);
     std::error_code weights_error;
-    std::error_code projector_error;
     const auto weights = std::filesystem::file_size(spec.weights, weights_error);
-    const auto projector = std::filesystem::file_size(spec.projector, projector_error);
-    if (!weights_error && !projector_error && weights == spec.weights_bytes && projector == spec.projector_bytes) {
+    if (!weights_error && weights == spec.weights_bytes) {
       fala_log_line("Fala! modelo embarcado no app");
       return inside;
     }
@@ -551,13 +549,13 @@ bool shortcutReady(const fala::Picture& picture) {
   [self layoutShell:[face fittedSize]];
 }
 
-// A lista de modelos abre ao lado da linha Modelo do painel. Por ora só o desenho: o E4B marcado, os outros
+// A lista de modelos abre ao lado da linha Modelo do painel. Por ora só o desenho: o Whisper marcado, os outros
 // esmaecidos até a decisão do dono.
 - (void)showModels:(NSRect)row {
   NSMenu* models = [[NSMenu alloc] initWithTitle:@"Modelo"];
   models.autoenablesItems = NO;
   models.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
-  NSArray<NSString*>* names = @[ @"Gemma 4 E4B", @"Gemma 4 E2B", @"Whisper large-v3-turbo", @"Voxtral Mini 3B" ];
+  NSArray<NSString*>* names = @[ @"Whisper Turbo Q8", @"Gemma 4 E4B", @"Gemma 4 E2B", @"Voxtral Mini 3B" ];
   for (NSString* name in names) {
     NSMenuItem* model = [[NSMenuItem alloc] initWithTitle:name action:nil keyEquivalent:@""];
     const BOOL current = [name isEqualToString:names.firstObject];
@@ -1264,7 +1262,7 @@ bool shortcutReady(const fala::Picture& picture) {
   machine = std::make_unique<fala::Machine>(models, fala::tray_directory(home), std::string(NSPasteboardNameGeneral.UTF8String));
   {
     const auto spec = fala::named_model(models);
-    gate.totalBytes = spec.weights_bytes + spec.projector_bytes;
+    gate.totalBytes = spec.weights_bytes;
   }
   auto deps = machine->deps();
   deps.clock = clock.get();

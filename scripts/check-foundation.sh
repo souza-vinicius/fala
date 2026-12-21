@@ -155,7 +155,7 @@ for word in shown:
         sys.exit(1)
 PY
 
-if grep -RInE 'https?://' src | grep -v 'huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/'; then
+if grep -RInE 'https?://' src | grep -v 'huggingface.co/ggerganov/whisper.cpp/'; then
   fail "rede fora do download do modelo"
 fi
 if grep -RInE -i 'sentry|sparkle|crashpad|telemetry|telemetria' src; then
