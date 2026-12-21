@@ -41,7 +41,7 @@ FRAMEWORKS := -framework Foundation -framework AppKit -framework ApplicationServ
 	-framework QuartzCore \
 	-framework Carbon
 
-.PHONY: test foundation app llama-libs modelo-local visual dist
+.PHONY: test foundation app app-com-modelo llama-libs modelo-local visual dist dist-com-modelo
 
 define run-visual
 	mkdir -p build/visual/app build/visual/lado-a-lado build/visual/referencia
@@ -51,6 +51,8 @@ define run-visual
 endef
 
 MODELO_DIR := $(HOME)/Library/Application Support/Fala/modelo
+# De onde app-com-modelo e dist-com-modelo copiam os dois .gguf. O padrão é o modelo que o Fala! baixou.
+MODELO_ORIGEM ?= $(MODELO_DIR)
 PROOF_DIR := proof
 WEIGHTS_DIR := models
 
@@ -89,6 +91,13 @@ Fala.app/Contents/MacOS/Fala: Makefile $(SHELL_MM) src/shell/tokens.h src/shell/
 		src/surfaces/notch.cpp src/surfaces/shortcut.cpp src/surfaces/window.cpp src/surfaces/gate.cpp \
 		$(PORT_CXX) $(PORT_MM) $(FRAMEWORKS) $(LLAMA_LINK)
 	cp src/shell/Info.plist Fala.app/Contents/Info.plist
+	rm -rf Fala.app/Contents/Resources/modelo
+	codesign --force --sign "$(SIGN_ID)" --timestamp=none --options runtime \
+		--entitlements src/shell/Fala.entitlements Fala.app
+
+# O mesmo app, com o modelo dentro do pacote: abre sem a janela de download e sem rede.
+app-com-modelo: app
+	scripts/embarcar-modelo.sh Fala.app "$(MODELO_ORIGEM)"
 	codesign --force --sign "$(SIGN_ID)" --timestamp=none --options runtime \
 		--entitlements src/shell/Fala.entitlements Fala.app
 
@@ -159,4 +168,11 @@ dist: $(LLAMA_BUILD)/.stamp build/AppIcon.icns
 	SIGN_ID="$(SIGN_ID)" CXX="$(CXX)" CXXFLAGS="$(CXXFLAGS)" LLAMA_INC="$(LLAMA_INC)" \
 		SHELL_MM="$(SHELL_MM)" PORT_CXX="$(PORT_CXX)" PORT_MM="$(PORT_MM)" \
 		FRAMEWORKS="$(FRAMEWORKS)" LLAMA_LINK="$(LLAMA_LINK)" \
+		scripts/dist.sh
+
+dist-com-modelo: $(LLAMA_BUILD)/.stamp build/AppIcon.icns
+	SIGN_ID="$(SIGN_ID)" CXX="$(CXX)" CXXFLAGS="$(CXXFLAGS)" LLAMA_INC="$(LLAMA_INC)" \
+		SHELL_MM="$(SHELL_MM)" PORT_CXX="$(PORT_CXX)" PORT_MM="$(PORT_MM)" \
+		FRAMEWORKS="$(FRAMEWORKS)" LLAMA_LINK="$(LLAMA_LINK)" \
+		MODELO_EMBARCADO=1 MODELO_ORIGEM="$(MODELO_ORIGEM)" \
 		scripts/dist.sh

@@ -35,6 +35,8 @@ inline const char* const kEstados[] = {
     "hud descartada falha do modelo",
     "hud campo de senha",
     "menu da barra",
+    "menu da barra recolhido",
+    "menu da barra ouvindo",
     "item da barra",
     "ícone do Dock",
     "download antes do clique escuro",

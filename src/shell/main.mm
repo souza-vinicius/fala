@@ -32,6 +32,30 @@ extern "C" void fala_log_line(const char* line);
 
 namespace {
 
+// O modelo dentro do pacote, de make app-com-modelo, vale quando os dois arquivos estão completos. Senão vale o
+// de Application Support, que o download preenche. O pacote é só leitura: nada baixa nem escreve nele.
+std::filesystem::path chooseModels(const std::filesystem::path& home) {
+  NSString* resources = NSBundle.mainBundle.resourcePath;
+  if (resources != nil && resources.UTF8String != nullptr) {
+    const auto inside = std::filesystem::path(resources.UTF8String) / "modelo";
+    const auto spec = fala::named_model(inside);
+    std::error_code weights_error;
+    std::error_code projector_error;
+    const auto weights = std::filesystem::file_size(spec.weights, weights_error);
+    const auto projector = std::filesystem::file_size(spec.projector, projector_error);
+    if (!weights_error && !projector_error && weights == spec.weights_bytes && projector == spec.projector_bytes) {
+      fala_log_line("Fala! modelo embarcado no app");
+      return inside;
+    }
+  }
+  return fala::model_directory(home);
+}
+
+}  // namespace
+
+
+namespace {
+
 class RunClock : public fala::Clock {
  public:
   std::function<void(const char*)> on_fault;
@@ -131,23 +155,6 @@ bool shortcutReady(const fala::Picture& picture) {
     return true;
   }
   return blocked->missing.count(fala::Blocker::accessibility) == 0;
-}
-
-NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
-  const CGFloat r = std::min(radius, std::min(bounds.size.width, bounds.size.height) / 2);
-  NSBezierPath* path = [NSBezierPath bezierPath];
-  [path moveToPoint:NSMakePoint(NSMinX(bounds), NSMaxY(bounds))];
-  [path lineToPoint:NSMakePoint(NSMaxX(bounds), NSMaxY(bounds))];
-  [path lineToPoint:NSMakePoint(NSMaxX(bounds), NSMinY(bounds) + r)];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(NSMaxX(bounds), NSMinY(bounds))
-                                 toPoint:NSMakePoint(NSMaxX(bounds) - r, NSMinY(bounds))
-                                  radius:r];
-  [path lineToPoint:NSMakePoint(NSMinX(bounds) + r, NSMinY(bounds))];
-  [path appendBezierPathWithArcFromPoint:NSMakePoint(NSMinX(bounds), NSMinY(bounds))
-                                 toPoint:NSMakePoint(NSMinX(bounds), NSMinY(bounds) + r)
-                                  radius:r];
-  [path closePath];
-  return path;
 }
 
 }  // namespace
@@ -500,6 +507,9 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   card.level = small ? NSScreenSaverWindowLevel : NSStatusWindowLevel;
   menuBar = !notch;
   // O item da barra fica com ou sem notch. Ele mostra a tomada mesmo com o notch ou o HUD oculto.
+  menuFace.folded = folded;
+  menuFace.trayOpen = bandeja != nil && bandeja.visible;
+  menuFace.surfaceHidden = hidden;
   [menuFace setPicture:shown];
   const BOOL taking = std::holds_alternative<fala::CardListening>(shown.card) ||
                       std::holds_alternative<fala::CardWriting>(shown.card);
@@ -534,50 +544,19 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
 }
 
+// Qualquer clique no item, esquerdo, direito ou com Control, abre o mesmo painel.
 - (void)toggleMenu:(id)sender {
   (void)sender;
-  NSEvent* event = NSApp.currentEvent;
-  const BOOL secondary = event.type == NSEventTypeRightMouseUp || event.type == NSEventTypeRightMouseDown ||
-                         (event.modifierFlags & NSEventModifierFlagControl) != 0;
-  if (secondary) {
-    [self closeMenu];
-    NSMenu* context = [self systemMenu];
-    NSView* button = status.button;
-    [context popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(button.bounds) + 5) inView:button];
-    return;
-  }
   menuOpen = !menuOpen;
   [self layoutShell:[face fittedSize]];
 }
 
-// O menu do sistema do item: Ocultar notch/HUD, Ocultar bandeja, Escolher modelo e Encerrar Fala!.
-- (NSMenu*)systemMenu {
-  NSMenu* context = [[NSMenu alloc] init];
-  context.autoenablesItems = NO;
-  // Com o notch recolhido, o menu também desce o cartão. A seta de descer mora na faixa da barra de menus,
-  // e lá o clique pode não chegar ao Fala!.
-  if (folded) {
-    NSMenuItem* down = [[NSMenuItem alloc] initWithTitle:@"Descer o notch"
-                                                  action:@selector(unfoldFromMenu:)
-                                           keyEquivalent:@""];
-    down.target = self;
-    [context addItem:down];
-    [context addItem:NSMenuItem.separatorItem];
-  }
-  NSMenuItem* surface = [[NSMenuItem alloc] initWithTitle:hidden ? @"Mostrar notch/HUD" : @"Ocultar notch/HUD"
-                                                   action:@selector(toggleHidden:)
-                                            keyEquivalent:@""];
-  surface.target = self;
-  [context addItem:surface];
-  const BOOL trayOpen = bandeja != nil && bandeja.visible;
-  NSMenuItem* trayItem = [[NSMenuItem alloc] initWithTitle:trayOpen ? @"Ocultar bandeja" : @"Mostrar bandeja"
-                                                    action:@selector(toggleBandeja:)
-                                             keyEquivalent:@""];
-  trayItem.target = self;
-  [context addItem:trayItem];
-  // Só o desenho por ora: o E4B marcado, os outros esmaecidos até a decisão do dono.
-  NSMenu* models = [[NSMenu alloc] initWithTitle:@"Escolher modelo"];
+// A lista de modelos abre ao lado da linha Modelo do painel. Por ora só o desenho: o E4B marcado, os outros
+// esmaecidos até a decisão do dono.
+- (void)showModels:(NSRect)row {
+  NSMenu* models = [[NSMenu alloc] initWithTitle:@"Modelo"];
   models.autoenablesItems = NO;
+  models.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
   NSArray<NSString*>* names = @[ @"Gemma 4 E4B", @"Gemma 4 E2B", @"Whisper large-v3-turbo", @"Voxtral Mini 3B" ];
   for (NSString* name in names) {
     NSMenuItem* model = [[NSMenuItem alloc] initWithTitle:name action:nil keyEquivalent:@""];
@@ -586,19 +565,8 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     model.enabled = current;
     [models addItem:model];
   }
-  NSMenuItem* modelItem = [[NSMenuItem alloc] initWithTitle:@"Escolher modelo" action:nil keyEquivalent:@""];
-  modelItem.submenu = models;
-  [context addItem:modelItem];
-  [context addItem:NSMenuItem.separatorItem];
-  NSMenuItem* quit = [[NSMenuItem alloc] initWithTitle:@"Encerrar Fala!" action:@selector(terminate:) keyEquivalent:@""];
-  quit.target = NSApp;
-  [context addItem:quit];
-  return context;
-}
-
-- (void)unfoldFromMenu:(id)sender {
-  (void)sender;
-  [self unfold];
+  const CGFloat x = NSMinX(row) - 6 - models.size.width;
+  [models popUpMenuPositioningItem:nil atLocation:NSMakePoint(x, NSMinY(row) - 6) inView:menuFace];
 }
 
 - (void)toggleHidden:(id)sender {
@@ -786,22 +754,25 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   }
   const NSRect full = screen.frame;
   const NSRect frame = NSMakeRect(NSMidX(full) - size.width / 2, NSMaxY(full) - size.height, size.width, size.height);
-  // A sombra segue o corpo do cartão, sem os ombros que o fundem ao notch.
-  const BOOL wide = std::abs(size.width - fala_ui::kCardW) < 0.5;
-  const CGFloat shoulder = wide ? fala_ui::kShoulder : fala_ui::kIdleShoulder;
-  const NSRect body = NSMakeRect(shoulder, 0, size.width - 2 * shoulder, size.height);
-  host.layer.shadowPath = shadowPath(body, wide ? fala_ui::kCardRadius : fala_ui::kIdleRadius).CGPath;
+  // A sombra é a da própria janela, que o macOS tira do contorno desenhado e põe fora da moldura. A sombra da
+  // camada ficava presa na moldura da janela e saía como um retângulo escuro em volta do cartão.
   if (!cardPlaced) {
     [card setFrame:frame display:YES];
+    [card invalidateShadow];
     cardPlaced = YES;
     return;
   }
-  [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
-    context.duration = fala_ui::kTransition;
-    context.timingFunction = [CAMediaTimingFunction functionWithControlPoints:fala_ui::kEaseX1:fala_ui::kEaseY1
-                                                                              :fala_ui::kEaseX2:fala_ui::kEaseY2];
-    [[card animator] setFrame:frame display:YES];
-  }];
+  NSPanel* panel = card;
+  [NSAnimationContext
+      runAnimationGroup:^(NSAnimationContext* context) {
+        context.duration = fala_ui::kTransition;
+        context.timingFunction = [CAMediaTimingFunction functionWithControlPoints:fala_ui::kEaseX1:fala_ui::kEaseY1
+                                                                                  :fala_ui::kEaseX2:fala_ui::kEaseY2];
+        [[panel animator] setFrame:frame display:YES];
+      }
+      completionHandler:^{
+        [panel invalidateShadow];
+      }];
 }
 
 - (void)placeGate:(NSSize)size {
@@ -1113,14 +1084,8 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   card.hidesOnDeactivate = NO;
   card.opaque = NO;
   card.backgroundColor = NSColor.clearColor;
-  card.hasShadow = NO;
+  card.hasShadow = YES;
   host = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 172, 28)];
-  host.wantsLayer = YES;
-  host.layer.masksToBounds = NO;
-  host.layer.shadowColor = CGColorGetConstantColor(kCGColorBlack);
-  host.layer.shadowOpacity = static_cast<float>(fala_ui::kShadowAlpha);
-  host.layer.shadowOffset = CGSizeMake(0, -fala_ui::kShadowY);
-  host.layer.shadowRadius = fala_ui::kShadowBlur / 2;
   card.becomesKeyOnlyIfNeeded = YES;
   card.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary |
                             NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
@@ -1218,9 +1183,23 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
     }
     [app colaClip:app->shown.front.front().id];
   };
+  menuFace.onUnfold = ^{
+    [weak closeMenu];
+    [weak unfold];
+  };
   menuFace.onTray = ^{
     [weak closeMenu];
-    [weak showBandeja];
+    [weak toggleBandeja:nil];
+  };
+  menuFace.onSurface = ^{
+    [weak closeMenu];
+    [weak toggleHidden:nil];
+  };
+  menuFace.onModel = ^(NSRect row) {
+    [weak showModels:row];
+  };
+  menuFace.onQuit = ^{
+    [NSApp terminate:nil];
   };
   menuFace.onClose = ^{
     [weak closeMenu];
@@ -1276,7 +1255,7 @@ NSBezierPath* shadowPath(NSRect bounds, CGFloat radius) {
   bandeja.contentView = tray;
 
   const auto home = std::filesystem::path(NSHomeDirectory().UTF8String);
-  const auto models = fala::model_directory(home);
+  const auto models = chooseModels(home);
   clock = std::make_unique<RunClock>();
   clock->on_fault = [self](const char* what) {
     [self logFault:what];

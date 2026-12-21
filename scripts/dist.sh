@@ -13,7 +13,11 @@ fi
 app="build/dist/Fala.app"
 version="0.1.0"
 build=$(git rev-list --count HEAD)
+embarcado="${MODELO_EMBARCADO:-}"
 zip="build/dist/Fala-${version}.zip"
+if [[ -n "$embarcado" ]]; then
+  zip="build/dist/Fala-${version}-com-modelo.zip"
+fi
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
@@ -31,6 +35,9 @@ cp build/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp src/shell/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${version}" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${build}" "$app/Contents/Info.plist"
+if [[ -n "$embarcado" ]]; then
+  scripts/embarcar-modelo.sh "$app" "${MODELO_ORIGEM:-$HOME/Library/Application Support/Fala/modelo}"
+fi
 
 codesign --force --sign "$SIGN_ID" --timestamp --options runtime \
   --entitlements src/shell/Fala.entitlements "$app"
@@ -38,8 +45,14 @@ codesign --verify --deep --strict "$app"
 scripts/check-network.sh
 
 ditto -c -k --keepParent "$app" "$zip"
-if unzip -l "$zip" | grep -q '\.gguf'; then
+# O pacote comum não leva o modelo, que a pessoa baixa no primeiro uso. O pacote com modelo tem de levar os dois.
+modelos=$(unzip -l "$zip" | grep -c '\.gguf$' || true)
+if [[ -z "$embarcado" && "$modelos" != "0" ]]; then
   echo "modelo no zip" >&2
+  exit 1
+fi
+if [[ -n "$embarcado" && "$modelos" != "2" ]]; then
+  echo "o zip com modelo tem $modelos arquivos .gguf; o esperado é 2" >&2
   exit 1
 fi
 

@@ -305,11 +305,14 @@ int main() {
         [hud setPicture:cardPicture(cardDoHud(nome))];
         size = [hud fittedSize];
         view = hud;
-      } else if (nome == "menu da barra") {
+      } else if (nome.rfind("menu da barra", 0) == 0) {
         FalaMenuPanelView* menu = [[FalaMenuPanelView alloc] initWithFrame:NSZeroRect];
-        fala::Picture menuPicture = cardPicture("ocioso");
+        fala::Picture menuPicture = cardPicture(nome == "menu da barra ouvindo" ? "ouvindo" : "ocioso");
         menuPicture.tray_count = 4;
+        menuPicture.front.clear();
+        menuPicture.front.push_back(clip(1, "Chego em dez minutos."));
         menuPicture.listen.insert(fala::Key{kVK_RightOption});
+        menu.folded = nome == "menu da barra recolhido";
         [menu setPicture:menuPicture];
         size = [menu fittedSize];
         view = menu;
