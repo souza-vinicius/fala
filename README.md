@@ -19,9 +19,9 @@ Rode `scripts/check-foundation.sh`. Código 0 significa que os arquivos, os term
 
 ## Instalar pelo download
 
-Quando a Release publicar um ZIP desta versão, escolha `Fala-0.1.0-com-modelo.zip` para a primeira abertura sem internet. Descompacte, mova `Fala.app` para Aplicativos e conceda Microfone e Acessibilidade. O Whisper já está no app: não há etapa de download.
+Quando a Release publicar um ZIP desta versão, escolha `Fala-0.1.1-com-modelo.zip` para a primeira abertura sem internet. Descompacte, mova `Fala.app` para Aplicativos e conceda Microfone e Acessibilidade. O Whisper já está no app: não há etapa de download.
 
-A variante leve `Fala-0.1.0.zip`, se publicada para esta versão, não inclui o Whisper. Nela, clique em Baixar para obter o único arquivo do modelo, de cerca de 874 MB. O Fala! só inicia essa transferência se o volume tiver o espaço que falta, mais 10%.
+A variante leve `Fala-0.1.1.zip`, se publicada para esta versão, não inclui o Whisper. Nela, clique em Baixar para obter o único arquivo do modelo, de cerca de 874 MB. O Fala! só inicia essa transferência se o volume tiver o espaço que falta, mais 10%.
 
 Não desative nem contorne o Gatekeeper. Se o Mac bloquear o app, confira se o ZIP é o oficial e aguarde um pacote notarizado. Este texto não afirma que os pacotes Whisper já estão publicados.
 

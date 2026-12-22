@@ -11,7 +11,7 @@ if [[ "${SIGN_ID:-}" == "" || "$SIGN_ID" == "-" ]]; then
 fi
 
 app="build/dist/Fala.app"
-version="0.1.0"
+version="0.1.1"
 build=$(git rev-list --count HEAD)
 embarcado="${MODELO_EMBARCADO:-}"
 zip="build/dist/Fala-${version}.zip"
