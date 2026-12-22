@@ -30,6 +30,7 @@ class NsPasteboard : public Pasteboard {
   void on_paste(std::function<void()> paste);
   void set_data(const std::string& type, const std::vector<unsigned char>& bytes);
   std::string string() const;
+  std::vector<std::string> types() const;
   std::vector<unsigned char> data(const std::string& type) const;
 
  private:

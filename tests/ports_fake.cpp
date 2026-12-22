@@ -267,12 +267,28 @@ void check_models(const TempDir& temp) {
   }
 }
 
+bool has_type(const fala::NsPasteboard& board, const std::string& type) {
+  const auto types = board.types();
+  return std::find(types.begin(), types.end(), type) != types.end();
+}
+
 void check_pasteboard_and_field() {
   fala::NsPasteboard board("fala.teste.bandeja");
   board.replace(text_of("antes"));
   CHECK(board.string() == "antes");
   CHECK(board.borrow(text_of("durante")) == fala::BorrowOutcome::restored);
   CHECK(board.string() == "antes");
+  std::vector<std::string> lent_types;
+  board.on_paste([&] { lent_types = board.types(); });
+  CHECK(board.borrow(text_of("durante")) == fala::BorrowOutcome::restored);
+  const auto has = [&](const char* type) {
+    return std::find(lent_types.begin(), lent_types.end(), type) != lent_types.end();
+  };
+  CHECK(has("public.utf8-plain-text"));
+  CHECK(has("org.nspasteboard.TransientType"));
+  CHECK(has("org.nspasteboard.ConcealedType"));
+  CHECK(board.string() == "antes");
+  CHECK(!has_type(board, "org.nspasteboard.TransientType"));
   board.on_paste([&] { board.replace(text_of("pessoa")); });
   CHECK(board.borrow(text_of("durante")) == fala::BorrowOutcome::person_copied);
   CHECK(board.string() == "pessoa");
