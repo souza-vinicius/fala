@@ -25,7 +25,7 @@ if [[ -z "$so_assinado" ]]; then
 fi
 
 app="build/dist/Fala.app"
-version="0.1.0"
+version="0.1.1"
 build=$(git rev-list --count HEAD)
 embarcado="${MODELO_EMBARCADO:-}"
 zip="build/dist/Fala-${version}.zip"
@@ -69,7 +69,7 @@ codesign --force --sign "$SIGN_ID" --timestamp --options runtime \
 codesign --verify --deep --strict "$app"
 scripts/check-network.sh
 
-ditto -c -k --keepParent "$app" "$zip"
+ditto -c -k --norsrc --keepParent "$app" "$zip"
 # O pacote comum não leva o modelo, que a pessoa baixa no primeiro uso. O pacote com modelo tem de levar só o Whisper.
 modelos=$(unzip -l "$zip" | grep -Ec '/modelo/[^/]+\.(gguf|bin)$' || true)
 if [[ -z "$embarcado" && "$modelos" != "0" ]]; then
@@ -99,7 +99,7 @@ fi
 xcrun notarytool submit "$zip" --keychain-profile "$NOTARY_PROFILE" --wait
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
-ditto -c -k --keepParent "$app" "$zip"
+ditto -c -k --norsrc --keepParent "$app" "$zip"
 verificar_tamanho
 if ! spctl -a -vv -t exec "$app" 2>&1 | grep -q "Notarized Developer ID"; then
   echo "notarização não confirmada; $zip não é candidato a publicação" >&2

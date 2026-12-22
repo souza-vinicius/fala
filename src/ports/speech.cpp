@@ -1,5 +1,6 @@
 #include "ports/speech.hpp"
 
+#include "ggml-backend.h"
 #include "whisper.h"
 
 #include <dispatch/dispatch.h>
@@ -178,6 +179,10 @@ struct WhisperSpeech::Impl {
   static void release_self(void* self) { static_cast<Impl*>(self)->shutdown(); }
   explicit Impl(std::filesystem::path path) : weights(std::move(path)) {
     (void)exit_impl_slot();
+    // Cria os estáticos do ggml antes do hook de saída. O exit() desfaz na ordem inversa, então o hook
+    // espera a carga terminar antes de o Metal ser destruído.
+    whisper_log_set([](enum ggml_log_level, const char*, void*) {}, nullptr);
+    (void)ggml_backend_dev_count();
     set_exit_target(&Impl::release_self, this);
     arm_exit_hook();
   }
