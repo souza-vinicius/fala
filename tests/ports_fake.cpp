@@ -521,7 +521,7 @@ void check_inserts_at_cursor() {
 }
 
 void check_speech_returns_while_the_process_runs() {
-  fala::WhisperSpeech speech{"/nonexistent/weights.bin"};
+  fala::WhisperSpeech speech{"/nonexistent/weights.bin", ""};
   std::atomic<int> calls{0};
   const auto start = std::chrono::steady_clock::now();
   speech.transcribe(fala::Audio{std::vector<unsigned char>(32, 1)}, fala::Cancel{7},
@@ -536,6 +536,32 @@ void check_speech_returns_while_the_process_runs() {
   CHECK(calls.load() == 0);
 }
 
+// O modelo com SHA-256 diferente do fixado não chega ao parser: a tomada falha e o motor não carrega.
+void check_speech_refuses_other_weights(const TempDir& temp) {
+  const auto weights = temp.path / "pesos-trocados.bin";
+  {
+    std::ofstream out(weights, std::ios::binary);
+    out << "abc";
+  }
+  const std::string abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+  CHECK(fala::sha256_file(weights) == abc);
+  CHECK(fala::same_hash(fala::sha256_file(weights), "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"));
+  CHECK(!fala::same_hash("", ""));
+  fala::WhisperSpeech speech{weights, fala::named_model(temp.path).weights_sha256};
+  std::atomic<int> failed{0};
+  speech.transcribe(fala::Audio{std::vector<unsigned char>(32000, 1)}, fala::Cancel{9},
+                    [&](fala::TakeId, fala::Transcript transcript) {
+                      if (transcript.kind == fala::TranscriptKind::failed) failed.fetch_add(1);
+                    });
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (failed.load() == 0 && std::chrono::steady_clock::now() < deadline) {
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+  }
+  CHECK(failed.load() == 1);
+  CHECK(speech.refused());
+  CHECK(speech.loads() == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -548,6 +574,7 @@ int main() {
     check_pasteboard_and_field();
     check_speech();
     check_speech_returns_while_the_process_runs();
+    check_speech_refuses_other_weights(temp);
     check_download_has_no_account();
     check_mic_memory();
     check_inserts_at_cursor();

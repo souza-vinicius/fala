@@ -1,5 +1,7 @@
 #include "ports/speech.hpp"
 
+#include "ports/models.hpp"
+
 #include "ggml-backend.h"
 #include "whisper.h"
 
@@ -158,6 +160,8 @@ struct WhisperSpeech::Impl {
   };
 
   std::filesystem::path weights;
+  std::string weights_sha256;
+  std::atomic<bool> refused{false};
   std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
   std::shared_ptr<std::atomic<std::uint64_t>> epoch = std::make_shared<std::atomic<std::uint64_t>>(1);
   std::atomic<bool> abort_infer{false};
@@ -177,7 +181,7 @@ struct WhisperSpeech::Impl {
   whisper_context* context = nullptr;
 
   static void release_self(void* self) { static_cast<Impl*>(self)->shutdown(); }
-  explicit Impl(std::filesystem::path path) : weights(std::move(path)) {
+  Impl(std::filesystem::path path, std::string sha256) : weights(std::move(path)), weights_sha256(std::move(sha256)) {
     (void)exit_impl_slot();
     // Cria os estáticos do ggml antes do hook de saída. O exit() desfaz na ordem inversa, então o hook
     // espera a carga terminar antes de o Metal ser destruído.
@@ -215,15 +219,39 @@ struct WhisperSpeech::Impl {
   }
 
   void load() {
-    if (loads.load() != 0 || stop.load()) return;
+    if (loads.load() != 0 || stop.load() || refused.load()) return;
     std::error_code error;
     if (!std::filesystem::is_regular_file(weights, error)) return;
     const auto started = std::chrono::steady_clock::now();
+    // Abre o arquivo uma vez. O SHA-256 é conferido nesse descritor, e a biblioteca lê do mesmo
+    // descritor. Trocar o arquivo no caminho depois da conferência não muda o que é carregado.
+    struct CloseFile {
+      void operator()(std::FILE* open) const { std::fclose(open); }
+    };
+    std::unique_ptr<std::FILE, CloseFile> file(std::fopen(weights.c_str(), "rb"));
+    if (!file) return;
+    const auto digest = sha256_open(file.get(), [this] { return stop.load(); });
+    if (stop.load()) return;
+    if (!same_hash(digest, weights_sha256)) {
+      // O parser do modelo não vê um arquivo diferente da revisão fixada.
+      refused.store(true);
+      log_line("Fala! modelo recusado: o SHA-256 não bate com a revisão fixada");
+      return;
+    }
+    std::rewind(file.get());
     // Não encaminha mensagens da biblioteca: áudio e texto não entram nos logs.
     whisper_log_set([](enum ggml_log_level, const char*, void*) {}, nullptr);
     auto params = whisper_context_default_params();
     params.use_gpu = true;
-    context = whisper_init_from_file_with_params(weights.c_str(), params);
+    whisper_model_loader loader{};
+    loader.context = file.get();
+    loader.read = [](void* ctx, void* output, std::size_t size) {
+      return std::fread(output, 1, size, static_cast<std::FILE*>(ctx));
+    };
+    loader.eof = [](void* ctx) { return std::feof(static_cast<std::FILE*>(ctx)) != 0; };
+    // O arquivo é fechado aqui, pelo unique_ptr, em qualquer caminho.
+    loader.close = [](void*) {};
+    context = whisper_init_with_params(&loader, params);
     if (!context) return;
     // Registra depois de inicializar o backend, para liberar o contexto antes dos estáticos do ggml.
     struct ExitRelease {
@@ -360,8 +388,8 @@ Transcript transcript_of_output(const std::string& output) {
   return transcript;
 }
 
-WhisperSpeech::WhisperSpeech(std::filesystem::path weights)
-    : impl_(std::make_unique<Impl>(std::move(weights))) {
+WhisperSpeech::WhisperSpeech(std::filesystem::path weights, std::string sha256)
+    : impl_(std::make_unique<Impl>(std::move(weights), std::move(sha256))) {
   impl_->worker = std::thread([impl = impl_.get()] {
     try {
       impl->run();
@@ -408,6 +436,8 @@ void WhisperSpeech::transcribe(Audio audio, Cancel cancel, std::function<void(Ta
 }
 
 int WhisperSpeech::loads() const { return impl_->loads.load(); }
+
+bool WhisperSpeech::refused() const { return impl_->refused.load(); }
 
 double WhisperSpeech::load_seconds() const { return impl_->load_seconds.load(); }
 

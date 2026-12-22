@@ -3,6 +3,7 @@
 #include "fala/ports.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -33,5 +34,12 @@ class LocalModels : public Models {
 };
 
 ModelSpec named_model(const std::filesystem::path& directory);
+
+// SHA-256 em hexadecimal minúsculo. Volta vazio se a leitura falha ou se stop pede para parar.
+// sha256_open lê do ponto atual até o fim do arquivo já aberto e não o fecha.
+std::string sha256_open(std::FILE* file, const std::function<bool()>& stop);
+std::string sha256_file(const std::filesystem::path& path);
+// Compara dois hashes sem diferenciar maiúsculas. Um lado vazio nunca bate.
+bool same_hash(std::string left, std::string right);
 
 }  // namespace fala

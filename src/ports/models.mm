@@ -9,7 +9,6 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -93,19 +92,26 @@ bool same_hash(std::string left, std::string right) {
   return !left.empty() && left == right;
 }
 
-std::string sha256_file(const std::filesystem::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) {
+std::string sha256_open(std::FILE* file, const std::function<bool()>& stop) {
+  if (file == nullptr) {
     return {};
   }
   CC_SHA256_CTX ctx;
   CC_SHA256_Init(&ctx);
-  std::vector<char> buffer(64 * 1024);
-  while (in) {
-    in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-    const auto count = in.gcount();
+  std::vector<char> buffer(1024 * 1024);
+  while (true) {
+    if (stop && stop()) {
+      return {};
+    }
+    const auto count = std::fread(buffer.data(), 1, buffer.size(), file);
     if (count > 0) {
       CC_SHA256_Update(&ctx, buffer.data(), static_cast<CC_LONG>(count));
+    }
+    if (count < buffer.size()) {
+      if (std::ferror(file) != 0) {
+        return {};
+      }
+      break;
     }
   }
   unsigned char digest[CC_SHA256_DIGEST_LENGTH];
@@ -116,6 +122,16 @@ std::string sha256_file(const std::filesystem::path& path) {
     out[static_cast<std::size_t>(index) * 2] = hex[digest[index] >> 4];
     out[static_cast<std::size_t>(index) * 2 + 1] = hex[digest[index] & 0xf];
   }
+  return out;
+}
+
+std::string sha256_file(const std::filesystem::path& path) {
+  std::FILE* file = std::fopen(path.c_str(), "rb");
+  if (file == nullptr) {
+    return {};
+  }
+  auto out = sha256_open(file, {});
+  std::fclose(file);
   return out;
 }
 
