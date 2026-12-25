@@ -4,6 +4,40 @@ Ditado no Mac, com o modelo no aparelho. A pessoa fala e o texto entra no campo 
 
 O ditado usa Whisper large-v3-turbo Q8_0 em português, com whisper.cpp v1.9.6 ligado ao próprio processo. O arquivo pesa 874.188.075 bytes e não precisa de um projetor. O modelo carrega uma vez e não usa rede para transcrever. Veja [a proposta e como avaliar](docs/adr/0005-whisper-embarcado.md) e [o comparativo anterior](docs/adr/0001-gemma-no-aparelho.md#comparação-com-modelos-só-de-fala).
 
+## Como usar
+
+Na primeira abertura, o Fala! pede Microfone e Acessibilidade.
+
+<img src="docs/imagens/permissoes.png" alt="Janela de primeiros passos com as permissões de Microfone e Acessibilidade" width="400">
+
+Ponha o cursor num campo e use a Option direita. Um toque começa a tomada e o próximo encerra. Se preferir, segure a tecla enquanto fala e solte no fim. Esc cancela. Cada tomada vai até 30 segundos.
+
+| Ouvindo | Escrevendo |
+| --- | --- |
+| <img src="docs/imagens/ouvindo.png" alt="Notch ouvindo, com as barras da voz" width="384"> | <img src="docs/imagens/escrevendo.png" alt="Notch escrevendo, com a dica de Esc" width="384"> |
+
+Quando o texto entra no campo, a tomada termina entregue. Se não entrar, termina guardada, e o botão copia deixa o texto na área de transferência.
+
+| Entregue | Guardada |
+| --- | --- |
+| <img src="docs/imagens/entregue.png" alt="Notch com o texto entregue no campo ativo" width="384"> | <img src="docs/imagens/guardada.png" alt="Notch com o texto guardado e o botão copia" width="384"> |
+
+Toda tomada com texto vira um recorte. O notch mostra os três mais recentes e cola qualquer um deles no campo ativo.
+
+<img src="docs/imagens/recortes-no-cartao.png" alt="Notch com os três recortes mais recentes" width="384">
+
+A janela da bandeja, aberta pelo Dock, lista todos os recortes, copia, apaga e troca o atalho. Cada recorte dura 24 horas, e a bandeja guarda até 30.
+
+<img src="docs/imagens/bandeja-com-recortes.png" alt="Janela da bandeja com cinco recortes" width="520">
+
+O item da barra de menus abre um painel para ouvir, colar o último recorte, abrir a bandeja, ocultar o notch e encerrar o app. Numa tela sem notch, um HUD abaixo da barra mostra o estado da tomada.
+
+| Painel da barra de menus | HUD sem notch |
+| --- | --- |
+| <img src="docs/imagens/menu-da-barra.png" alt="Painel do item da barra de menus" width="290"> | <img src="docs/imagens/hud-ouvindo.png" alt="HUD ouvindo numa tela sem notch" width="300"> |
+
+As imagens vêm da [referência visual](docs/referencia/sinal.html), com textos de exemplo.
+
 ## Onde ler
 
 - [Glossário](GLOSSARY.md) fixa as palavras. Recorte, bandeja e tomada não são a área de transferência.
