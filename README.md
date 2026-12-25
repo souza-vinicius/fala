@@ -61,21 +61,28 @@ Não desative nem contorne o Gatekeeper. Se o Mac bloquear o app, confira se o Z
 
 ## Instalar pelo código
 
+Antes, instale no Mac, com macOS 12 ou mais novo:
+
+- As Command Line Tools do Xcode, com `xcode-select --install`. Elas trazem o compilador, o `swiftc` e o `codesign`.
+- O CMake, que compila o whisper.cpp. O Makefile procura o `cmake` no PATH e depois em `/opt/homebrew/bin`. Pelo Homebrew: `brew install cmake`.
+- Para `make test`, também o Node 22 ou mais novo e o Google Chrome em `/Applications`. O teste visual usa os dois.
+
 ```sh
+git clone https://github.com/souza-vinicius/fala.git
+cd fala
 git submodule update --init
-make
 make modelo-local
 make app
 open Fala.app
 ```
 
-`git submodule update --init` traz a revisão fixada do whisper.cpp. `make` compila as bibliotecas estáticas e roda os testes. `make modelo-local` baixa e confere o Whisper em `proof/models` e liga o arquivo em `~/Library/Application Support/Fala/modelo`. `make app-com-modelo` embute o peso para uso sem rede. `make dist-com-modelo` gera o ZIP assinado e recusa arquivos de 2 GiB ou mais. `make app` gera o Fala.app. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
+`git submodule update --init` traz a revisão fixada do whisper.cpp. `make modelo-local` baixa e confere o Whisper em `proof/models` e liga o arquivo em `~/Library/Application Support/Fala/modelo`. `make app-com-modelo` embute o peso para uso sem rede. `make dist-com-modelo` gera o ZIP assinado e notarizado e recusa arquivos de 2 GiB ou mais. Sem `NOTARY_PROFILE` válido, `make dist` e `make dist-com-modelo` param antes de compilar. `SO_ASSINADO=1` gera um ZIP só assinado, com `-nao-notarizado` no nome, para conferência, e esse ZIP não vai para a Release. `make app` compila o whisper.cpp e o app e gera o Fala.app, assinado neste Mac com o Developer ID, se houver um, ou com assinatura local. Esse pacote acha o modelo nessa pasta mesmo fora do repositório. A pessoa abre o aplicativo e ele permanece aberto, com o ícone no Dock. Ele não abre no login. A licença é Apache 2.0, no arquivo `LICENSE`. A única rede do app em execução é o download do modelo, quando a pessoa pede.
 
 Se o Fala! aparece ligado na lista de Acessibilidade e a janela ACESSO continua pedindo, a permissão foi dada a um build com outra assinatura. Remova o Fala! com − e clique na linha de novo.
 
 ### Rodar os testes
 
-`make test` precisa de um terminal com Acessibilidade em Ajustes do Sistema, porque os testes de campo leem e escrevem num campo de texto de verdade. Num terminal sem essa permissão, os testes de campo falham, e a falha não é do Fala!. O teste de máquina traz a própria janela para a frente e digita nela por cerca de dois minutos. Enquanto ele roda, deixe o Mac parado. Um clique ou uma tecla em outra janela tira o foco e reprova a tomada.
+`make test` compila e roda os testes. O `make` sem alvo não roda os testes: ele faz o mesmo que `make modelo-local`. `make test` precisa de um terminal com Acessibilidade em Ajustes do Sistema, porque os testes de campo leem e escrevem num campo de texto de verdade. Num terminal sem essa permissão, os testes de campo falham, e a falha não é do Fala!. O teste de máquina traz a própria janela para a frente e digita nela por cerca de dois minutos. Enquanto ele roda, deixe o Mac parado. Um clique ou uma tecla em outra janela tira o foco e reprova a tomada.
 
 Cada tomada registra no log só números: o ruído da sala, o pico e quanto tempo teve voz. Áudio e texto não entram no log.
 
