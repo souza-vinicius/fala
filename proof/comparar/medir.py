@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Mede um servidor de fala já carregado no corpus: texto, tempo e erro por palavra.
+"""Mede um modelo de fala já carregado no corpus: texto, tempo e erro por palavra.
 
-Uso: python3 -I medir.py <gemma|voxtral|whisper> <porta> <rotulo>
+Uso: python3 -I medir.py <gemma|voxtral|whisper> <porta> <rotulo> [voz]
+     python3 -I medir.py tinyasr <pasta com o programa e os pesos> <rotulo> [voz]
 
 O corpus é a fala de proof/corpus (curto-deploy, curto-review, teto e vazio) mais as frases
-de ditado de proof/comparar/corpus. Cada clipe roda duas vezes e vale a mais rápida.
+de ditado de proof/comparar/corpus. Com voz, o corpus é só o de proof/comparar/voz, que
+o git ignora, e o resultado também fica lá. Cada clipe roda duas vezes e vale a mais rápida.
 O tempo vai do envio do áudio até o texto, com o modelo já carregado, como no app.
 """
 
@@ -12,6 +14,8 @@ import base64
 import json
 import pathlib
 import re
+import resource
+import subprocess
 import sys
 import time
 import unicodedata
@@ -27,6 +31,8 @@ PROMPT = "Transcribe the following speech segment in Brazilian Portuguese into B
 VOXTRAL_PROMPT = "[INST]<__media__>[/INST]lang:pt[TRANSCRIBE]"
 
 kind, port, label = sys.argv[1:4]
+VOZ = sys.argv[4:] == ["voz"]
+BASE = HERE / "voz" if VOZ else HERE
 
 
 def post(path, body, content_type):
@@ -68,6 +74,33 @@ def ask_whisper(wav):
     return post("/inference", b"".join(parts), f"multipart/form-data; boundary={mark}")["text"]
 
 
+class TinyAsr:
+    """O TinyASR não tem servidor. O programa fica aberto e recebe um caminho por linha."""
+
+    def __init__(self, folder):
+        folder = pathlib.Path(folder)
+        self.proc = subprocess.Popen(
+            [folder / "tinyasr", folder / "en-es-it-pt.tzf", folder / "silero_vad.onnx"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        if self.proc.stdout.readline().strip() != "pronto":
+            sys.exit("o TinyASR não carregou")
+
+    def ask(self, wav):
+        self.proc.stdin.write(f"{wav}\n")
+        self.proc.stdin.flush()
+        line = self.proc.stdout.readline()
+        if not line:
+            sys.exit(f"o TinyASR parou em {wav}")
+        return " ".join(word["text"] for piece in json.loads(line) for word in piece)
+
+    def close(self):
+        """Encerra o programa e devolve o residente máximo em bytes."""
+        self.proc.stdin.close()
+        self.proc.wait()
+        rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+        return rss if sys.platform == "darwin" else rss * 1024
+
+
 def words(text):
     text = unicodedata.normalize("NFC", text).casefold().replace("-", "")
     return re.findall(r"\w+", text)
@@ -85,6 +118,12 @@ def errors(ref, hyp):
 
 
 def clips():
+    if VOZ:
+        for line in (BASE / "falas.tsv").read_text().splitlines()[1:]:
+            if line.strip():
+                ident, text = line.split("\t", 1)
+                yield ident, "voz", text, BASE / f"{ident}.wav"
+        return
     for line in (PROOF / "corpus" / "falas.tsv").read_text().splitlines()[1:]:
         ident, _kind, text = line.split("\t", 2)
         yield ident, "luciana", text, PROOF / "corpus" / f"{ident}.wav"
@@ -94,7 +133,8 @@ def clips():
             yield f"{ident}-{voice}", voice, text, HERE / "corpus" / f"{ident}-{voice}.wav"
 
 
-ask = {"gemma": ask_gemma, "voxtral": ask_voxtral, "whisper": ask_whisper}[kind]
+tiny = TinyAsr(port) if kind == "tinyasr" else None
+ask = tiny.ask if tiny else {"gemma": ask_gemma, "voxtral": ask_voxtral, "whisper": ask_whisper}[kind]
 ask(PROOF / "corpus" / "curto-deploy.wav")
 rows = []
 for ident, voice, ref, wav in clips():
@@ -109,5 +149,8 @@ for ident, voice, ref, wav in clips():
     print(f"{label:8} {ident:22} {min(times):6} ms  {rows[-1]['erros']:3}/{rows[-1]['palavras']:<3} {text[:100]}",
           flush=True)
 
-(HERE / "resultado" / f"{label}.json").write_text(
-    json.dumps({"modelo": label, "linhas": rows}, ensure_ascii=False, indent=1) + "\n")
+data = {"modelo": label, "linhas": rows}
+if tiny:
+    data["rss_max_bytes"] = tiny.close()
+(BASE / "resultado").mkdir(exist_ok=True)
+(BASE / "resultado" / f"{label}.json").write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n")
