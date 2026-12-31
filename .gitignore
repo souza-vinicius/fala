@@ -4,6 +4,7 @@ DerivedData/
 xcuserdata/
 proof/runtime/
 proof/models/
+proof/comparar/voz/
 proof/saida/
 proof/saida-e4b/
 proof/saida-12b/
